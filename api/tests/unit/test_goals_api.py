@@ -35,9 +35,7 @@ class TestGoalCrud:
         assert created.status_code == 201, created.text
         goal_id = created.json()["id"]
 
-        listed = await api_client.get(
-            f"/api/v1/projects/{project_id}/goals", headers=owner
-        )
+        listed = await api_client.get(f"/api/v1/projects/{project_id}/goals", headers=owner)
         assert [g["id"] for g in listed.json()] == [goal_id]
 
         deleted = await api_client.delete(f"/api/v1/goals/{goal_id}", headers=owner)
@@ -47,9 +45,7 @@ class TestGoalCrud:
         self, api_client: httpx.AsyncClient, project: tuple[dict[str, str], str, str]
     ) -> None:
         owner, org_id, project_id = project
-        await api_client.post(
-            f"/api/v1/projects/{project_id}/goals", json=GOAL_PAGE, headers=owner
-        )
+        await api_client.post(f"/api/v1/projects/{project_id}/goals", json=GOAL_PAGE, headers=owner)
         await api_client.post(
             f"/api/v1/orgs/{org_id}/members",
             json={"email": "bob@sponge-theory.io", "role": "viewer"},
@@ -57,9 +53,7 @@ class TestGoalCrud:
         )
         viewer = await login(api_client, "bob")
 
-        readable = await api_client.get(
-            f"/api/v1/projects/{project_id}/goals", headers=viewer
-        )
+        readable = await api_client.get(f"/api/v1/projects/{project_id}/goals", headers=viewer)
         assert readable.status_code == 200
         assert len(readable.json()) == 1
 
@@ -104,9 +98,7 @@ class TestGoalStats:
         await api_client.post(
             f"/api/v1/projects/{project_id}/goals", json=GOAL_EVENT, headers=owner
         )
-        await api_client.post(
-            f"/api/v1/projects/{project_id}/goals", json=GOAL_PAGE, headers=owner
-        )
+        await api_client.post(f"/api/v1/projects/{project_id}/goals", json=GOAL_PAGE, headers=owner)
         fake_executor.rows = [{"value": 10}]
 
         listed = await api_client.get(
@@ -124,8 +116,7 @@ class TestGoalStats:
         assert "startsWith(url_path" in executed  # page goal through the registry
         # the rate divides unique converting visitors (never raw event counts)
         assert any(
-            "uniq(visitor_hash)" in sql and "event_name !=" in sql
-            for sql, _ in fake_executor.calls
+            "uniq(visitor_hash)" in sql and "event_name !=" in sql for sql, _ in fake_executor.calls
         )
 
     async def test_listing_without_a_period_returns_no_stats(
@@ -135,7 +126,5 @@ class TestGoalStats:
         await api_client.post(
             f"/api/v1/projects/{project_id}/goals", json=GOAL_EVENT, headers=owner
         )
-        listed = await api_client.get(
-            f"/api/v1/projects/{project_id}/goals", headers=owner
-        )
+        listed = await api_client.get(f"/api/v1/projects/{project_id}/goals", headers=owner)
         assert listed.json()[0].get("conversions") is None

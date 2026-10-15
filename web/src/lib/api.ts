@@ -14,6 +14,7 @@ export interface QueryFilter {
 
 export interface QueryRequest {
   metric: string;
+  resolution?: "raw" | "daily";
   dimensions?: string[];
   filters?: QueryFilter[];
   granularity?: "hour" | "day" | "week" | "month" | null;
@@ -68,7 +69,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     "Content-Type": "application/json",
     ...((init?.headers as Record<string, string>) ?? {}),
   };
-  if (auth.token) headers["Authorization"] = `Bearer ${auth.token}`;
+  if (auth.token && auth.token !== "cookie") headers["Authorization"] = `Bearer ${auth.token}`;
   if (auth.orgId) headers["X-Oriflux-Org"] = auth.orgId;
 
   const response = await fetch(path, { ...init, headers });
@@ -140,13 +141,17 @@ export interface IssuedKey {
   id: string;
   key: string;
   key_prefix: string;
-  scope: "ingest" | "read";
+  scope: "ingest" | "read" | "annotate";
   name: string;
 }
 
 export interface ApiKeyRow {
+  project_id: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
+  allowed_operations: string[] | null;
   id: string;
-  scope: "ingest" | "read";
+  scope: "ingest" | "read" | "annotate";
   name: string;
   key_prefix: string;
   source_id: string | null;
@@ -161,10 +166,16 @@ export function issueIngestKey(sourceId: string, name: string): Promise<IssuedKe
   });
 }
 
-export function issueReadKey(orgId: string, name: string): Promise<IssuedKey> {
+export function issueReadKey(orgId: string, name: string, scope: { project_id?: string | null; expires_in_days?: number; allowed_operations?: string[] } = {}): Promise<IssuedKey> {
   return apiFetch<IssuedKey>(`/api/v1/orgs/${orgId}/keys`, {
     method: "POST",
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ...scope }),
+  });
+}
+
+export function issueAnnotationKey(projectId: string, name: string, expires_in_days: number): Promise<IssuedKey> {
+  return apiFetch<IssuedKey>(`/api/v1/projects/${projectId}/annotation-keys`, {
+    method: "POST", body: JSON.stringify({ name, expires_in_days }),
   });
 }
 
@@ -537,6 +548,8 @@ export function createAlertRule(
     condition: "gt" | "lt";
     threshold: number;
     window_minutes: number;
+    email?: string | null;
+    slack_webhook_url?: string | null;
   },
 ): Promise<AlertRule> {
   return apiFetch<AlertRule>(`/api/v1/orgs/${orgId}/alert-rules`, {
@@ -547,7 +560,7 @@ export function createAlertRule(
 
 export function patchAlertRule(
   ruleId: string,
-  patch: { enabled?: boolean; threshold?: number; name?: string },
+  patch: { enabled?: boolean; threshold?: number; name?: string; email?: string | null; slack_webhook_url?: string | null },
 ): Promise<AlertRule> {
   return apiFetch<AlertRule>(`/api/v1/alert-rules/${ruleId}`, {
     method: "PATCH",
@@ -568,6 +581,9 @@ export interface AlertEvent {
   value: number;
   fired_at: string;
   resolved_at: string | null;
+  resolved_value?: number | null;
+  diagnosis?: string | null;
+  delivery_status?: Record<string, string> | null;
 }
 
 export function listAlertEvents(orgId: string): Promise<AlertEvent[]> {
@@ -590,4 +606,8 @@ export function loginWithGoogle(idToken: string): Promise<{ access_token: string
     method: "POST",
     body: JSON.stringify({ id_token: idToken }),
   });
+}
+
+export function testAlertChannels(ruleId: string): Promise<Record<string, string>> {
+  return apiFetch<Record<string, string>>(`/api/v1/alert-rules/${ruleId}/test`, { method: "POST" });
 }

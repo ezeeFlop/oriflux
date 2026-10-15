@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from oriflux.db.models import ApiKey, KeyScope, Project, Source
-from oriflux.security.keys import hash_api_key
+from oriflux.db.models import ApiKey, KeyScope, Project, Source, SourceType
+from oriflux.security.keys import hash_api_key, key_is_active
 
 
 class UnknownKey(Exception):
@@ -30,6 +30,7 @@ class ResolvedIngestKey:
     org_id: str
     project_id: str
     source_id: str
+    source_type: SourceType = SourceType.web
 
 
 class IngestKeyResolver:
@@ -79,7 +80,7 @@ class IngestKeyResolver:
             key = (
                 await session.execute(select(ApiKey).where(ApiKey.key_hash == key_hash))
             ).scalar_one_or_none()
-            if key is None or key.revoked_at is not None:
+            if key is None or not key_is_active(key):
                 raise UnknownKey()
             if key.scope != KeyScope.ingest or key.source_id is None:
                 raise WrongScope()
@@ -92,4 +93,5 @@ class IngestKeyResolver:
                 org_id=str(project.org_id),
                 project_id=str(project.id),
                 source_id=str(source.id),
+                source_type=source.type,
             )

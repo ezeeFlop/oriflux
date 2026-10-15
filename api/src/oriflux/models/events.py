@@ -39,7 +39,7 @@ def _reject_pii(value: str, *, where: str) -> str:
 def _validate_props(props: dict[str, Any]) -> dict[str, Any]:
     if len(props) > _PROPS_MAX_KEYS:
         raise ValueError(f"props may hold at most {_PROPS_MAX_KEYS} keys")
-    if len(json.dumps(props, separators=(",", ":"))) > _PROPS_MAX_BYTES:
+    if len(json.dumps(props, separators=(",", ":"), allow_nan=False).encode()) > _PROPS_MAX_BYTES:
         raise ValueError(f"props exceed {_PROPS_MAX_BYTES} bytes serialized")
     return props
 
@@ -48,9 +48,14 @@ class PageviewIn(BaseModel):
     """A pageview as posted by oriflux.js or the direct HTTP endpoint."""
 
     type: Literal["pageview"]
-    url: str
-    referrer: str = ""
+    url: str = Field(max_length=4096)
+    referrer: str = Field(default="", max_length=4096)
     props: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("props")
+    @classmethod
+    def _props_within_caps(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return _validate_props(value)
 
     @field_validator("url")
     @classmethod
@@ -79,7 +84,7 @@ class CustomEventIn(BaseModel):
 
     type: Literal["event"]
     name: str
-    url: str = ""
+    url: str = Field(default="", max_length=4096)
     props: dict[str, Any] = Field(default_factory=dict)
     user_id: str = Field(default="", max_length=128)
 
@@ -88,8 +93,8 @@ class CustomEventIn(BaseModel):
     def _name_must_be_a_slug(cls, value: str) -> str:
         if not _EVENT_NAME_RE.match(value):
             raise ValueError("event name must match ^[a-z][a-z0-9_]{0,63}$")
-        if value == "pageview":
-            raise ValueError("'pageview' is reserved for the pageview event type")
+        if value in {"pageview", "mrr_snapshot"} or value.startswith(("revenue_", "vital_")):
+            raise ValueError("pageview, revenue_* and vital_* are reserved event names")
         return value
 
     @field_validator("url")
@@ -122,7 +127,7 @@ class VitalIn(BaseModel):
     type: Literal["vital"]
     name: Literal["lcp", "cls", "inp", "ttfb"]
     value: float = Field(ge=0, le=600_000)  # ms for lcp/inp/ttfb, unitless for cls
-    url: str
+    url: str = Field(max_length=4096)
 
     @field_validator("url")
     @classmethod

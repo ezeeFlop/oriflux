@@ -31,8 +31,10 @@ async def read_key(db_sessionmaker: async_sessionmaker[AsyncSession]) -> str:
         issued = generate_api_key(KeyScope.read)
         session.add(
             ApiKey(
-                org_id=org.id, scope=KeyScope.read,
-                key_hash=issued.key_hash, key_prefix=issued.key_prefix,
+                org_id=org.id,
+                scope=KeyScope.read,
+                key_hash=issued.key_hash,
+                key_prefix=issued.key_prefix,
             )
         )
         await session.commit()
@@ -82,9 +84,7 @@ class TestQueryEndpoint:
         )
         assert response.status_code == 422
 
-    async def test_unknown_dimension_is_422(
-        self, client: httpx.AsyncClient, read_key: str
-    ) -> None:
+    async def test_unknown_dimension_is_422(self, client: httpx.AsyncClient, read_key: str) -> None:
         response = await client.post(
             "/api/v1/query",
             json={**VALID, "dimensions": ["favorite_color"]},

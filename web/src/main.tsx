@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "./i18n";
 import "./styles.css";
-import { AppRoutes } from "./App";
+import { loadRuntime } from "./lib/runtime";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -12,6 +12,9 @@ const queryClient = new QueryClient({
   },
 });
 
+async function start() {
+await loadRuntime();
+const { AppRoutes } = await import("./App");
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -21,3 +24,13 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+}
+void start().catch(() => {
+  const root = document.getElementById("root")!;
+  root.textContent = "Configuration indisponible / Configuration unavailable.";
+  const retry = document.createElement("button");
+  retry.textContent = "Réessayer / Retry";
+  retry.onclick = () => window.location.reload();
+  root.appendChild(retry);
+});

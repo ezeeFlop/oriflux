@@ -11,7 +11,10 @@ from oriflux.enrichment.crawlers import classify_traffic, refine_traffic
 def refined(user_agent: str, *, asn: int = 0, events_last_minute: int = 0) -> tuple[str, str]:
     ua_class, crawler = classify_traffic(user_agent)
     return refine_traffic(
-        ua_class, crawler, user_agent=user_agent, asn=asn,
+        ua_class,
+        crawler,
+        user_agent=user_agent,
+        asn=asn,
         events_last_minute=events_last_minute,
     )
 

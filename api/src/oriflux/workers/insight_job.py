@@ -27,17 +27,26 @@ class ChatGateway(Protocol):
     @property
     def enabled(self) -> bool: ...
 
-    async def chat(self, org_id: str, *, feature: str, messages: list[dict[str, str]],
-                   temperature: float = 0.2) -> str: ...
+    async def chat(
+        self, org_id: str, *, feature: str, messages: list[dict[str, str]], temperature: float = 0.2
+    ) -> str: ...
 
 
-def _scalar(executor: QueryExecutor, metric: str, org_id: str, project_id: str,
-            start: datetime, end: datetime) -> tuple[float, dict[str, Any]]:
-    request = QueryRequest.model_validate({
-        "metric": metric,
-        "filters": [{"dimension": "project_id", "op": "eq", "value": project_id}],
-        "period": {"start": start, "end": end},
-    })
+def _scalar(
+    executor: QueryExecutor,
+    metric: str,
+    org_id: str,
+    project_id: str,
+    start: datetime,
+    end: datetime,
+) -> tuple[float, dict[str, Any]]:
+    request = QueryRequest.model_validate(
+        {
+            "metric": metric,
+            "filters": [{"dimension": "project_id", "op": "eq", "value": project_id}],
+            "period": {"start": start, "end": end},
+        }
+    )
     sql, params = build_query(request, org_id=org_id)
     rows = executor.execute(sql, params)
     value = rows[0].get("value") if rows else 0
@@ -94,24 +103,36 @@ async def run_insights(
                             str(org_id),
                             feature="insights",
                             messages=[
-                                {"role": "system", "content": (
-                                    "Write ONE short sentence (French) stating this analytics "
-                                    "movement, citing only these numbers. No speculation."
-                                )},
-                                {"role": "user", "content": (
-                                    f"project: {project_name}, metric: {finding.metric}, "
-                                    f"numbers: {numbers}"
-                                )},
+                                {
+                                    "role": "system",
+                                    "content": (
+                                        "Write ONE short sentence (French) stating this analytics "
+                                        "movement, citing only these numbers. No speculation."
+                                    ),
+                                },
+                                {
+                                    "role": "user",
+                                    "content": (
+                                        f"project: {project_name}, metric: {finding.metric}, "
+                                        f"numbers: {numbers}"
+                                    ),
+                                },
                             ],
                         )
                     except Exception:  # noqa: BLE001 — prose is optional
                         text = ""
                 session.add(
                     Insight(
-                        org_id=org_id, project_id=project_id, day=day,
-                        key=finding.key, kind=finding.kind, metric=finding.metric,
-                        numbers=numbers, query=queries[finding.metric],
-                        text=text, language="fr",
+                        org_id=org_id,
+                        project_id=project_id,
+                        day=day,
+                        key=finding.key,
+                        kind=finding.kind,
+                        metric=finding.metric,
+                        numbers=numbers,
+                        query=queries[finding.metric],
+                        text=text,
+                        language="fr",
                     )
                 )
                 try:
@@ -120,6 +141,7 @@ async def run_insights(
                     await session.rollback()
                     continue
                 created += 1
-                logger.info("insight: %s %s %+0.1f%%", project_name,
-                            finding.metric, finding.delta_pct)
+                logger.info(
+                    "insight: %s %s %+0.1f%%", project_name, finding.metric, finding.delta_pct
+                )
     return created

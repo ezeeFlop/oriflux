@@ -6,7 +6,7 @@ never-enforced quotas). Missing settings = AI cleanly disabled.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -24,9 +24,7 @@ CHAT_RESPONSE = {
 
 
 def fake_transport(handler) -> httpx.AsyncClient:  # type: ignore[no-untyped-def]
-    return httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), base_url="http://spt-models"
-    )
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://spt-models")
 
 
 async def seed_org(
@@ -86,21 +84,22 @@ class TestChat:
             return httpx.Response(200, json=CHAT_RESPONSE)
 
         gateway = make_gateway(db_sessionmaker, handler)
-        await gateway.chat(org_id, feature="ask", messages=[])  # 150 tokens used
-
         with pytest.raises(AiBudgetExhausted):
             await gateway.chat(org_id, feature="ask", messages=[])
-        assert len(calls) == 1  # the second call never reached the model
+        assert len(calls) == 0  # insufficient budget is refused before inference
 
     async def test_budget_resets_monthly(
         self, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
-        org_id = await seed_org(db_sessionmaker, budget=100)
+        org_id = await seed_org(db_sessionmaker, budget=2000)
         async with db_sessionmaker() as session:
             session.add(
                 AiUsage(
-                    org_id=uuid.UUID(org_id), feature="ask", tokens_in=500, tokens_out=500,
-                    created_at=datetime(2026, 6, 1, tzinfo=UTC),  # LAST month
+                    org_id=uuid.UUID(org_id),
+                    feature="ask",
+                    tokens_in=5000,
+                    tokens_out=5000,
+                    created_at=datetime.now(tz=UTC).replace(day=1) - timedelta(days=1),
                 )
             )
             await session.commit()
@@ -126,10 +125,13 @@ class TestEmbed:
 
         def handler(request: httpx.Request) -> httpx.Response:
             assert request.url.path == "/v1/embeddings"
-            return httpx.Response(200, json={
-                "data": [{"embedding": [0.1, 0.2]}, {"embedding": [0.3, 0.4]}],
-                "usage": {"prompt_tokens": 12, "total_tokens": 12},
-            })
+            return httpx.Response(
+                200,
+                json={
+                    "data": [{"embedding": [0.1, 0.2]}, {"embedding": [0.3, 0.4]}],
+                    "usage": {"prompt_tokens": 12, "total_tokens": 12},
+                },
+            )
 
         gateway = make_gateway(db_sessionmaker, handler, spt_embed_model="spt-embed")
         vectors = await gateway.embed(org_id, feature="segments", texts=["a", "b"])

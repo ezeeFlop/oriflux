@@ -1,18 +1,11 @@
 # Privacy model
 
-Oriflux is cookieless and consent-banner-free **by construction**, not by
-configuration:
+The Oriflux measurement script sets no cookies or persistent anonymous browser identifiers. This alone does not automatically exempt a deployment from consent requirements: the operator must assess purpose, configuration and applicable rules. See the [CNIL audience measurement conditions](https://www.cnil.fr/fr/cookies-et-autres-traceurs/regles/cookies-solutions-pour-les-outils-de-mesure-daudience).
 
-- **Unique visitor** = `hash(daily_salt, project, IP, user-agent)`. The
-  salt is destroyed every day: linking two days is impossible — for us too.
-- **IP**: resolved to country/region/city/ASN at ingestion, then discarded.
-  Never written to the database, never logged.
-- **No persistent identifier** in the browser: no cookie, no localStorage.
-- **identify()** only accepts pseudonymous identifiers — emails and phone
-  numbers are rejected at validation.
-- **Accepted consequence**: retention and multi-day funnels only exist for
-  identified users; anonymous funnels are bounded to a single session/day
-  and labeled as such in the UI.
-- **Residency**: 100% of the data stays in Europe; the AI layer (SPT
-  Models) runs on the same infrastructure and only ever sees aggregates.
-- **DNT / GPC** honored at ingestion.
+- IP addresses are used for geography and a daily project-specific hash, then excluded from stored events. Infrastructure and proxy logs may still contain IP addresses; configure their retention separately.
+- Daily salt expires. Multi-day totals represent visit-days, not unique people. Anonymous identity is not persisted across days.
+- `identify()` accepts pseudonymous identifiers and rejects common email/phone forms. Pseudonymous identifiers may still be personal data; validation cannot detect all PII. Never include PII in URLs, event names or properties.
+- Multi-day funnels and retention require identified users. Anonymous funnels remain session/day scoped. DNT and GPC are honored.
+- The authenticated dashboard uses an HttpOnly/SameSite Strict session cookie and local preferences. This is separate from visitor measurement.
+- Raw data: 13 months; additive daily archives: five years. Pseudonymous accounting state used by MRR persists to retain active subscriptions; include this state in administrative purges.
+- Residency depends on your hosting. Built-in AI uses SPT Models on aggregates. MCP sends results to the selected agent client and model provider; their residency, retention and confidentiality policies apply.

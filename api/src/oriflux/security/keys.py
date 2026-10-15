@@ -10,10 +10,11 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from oriflux.db.models import ApiKey, KeyScope
 
-_PREFIXES = {KeyScope.ingest: "ofx_ing_", KeyScope.read: "ofx_read_"}
+_PREFIXES = {KeyScope.ingest: "ofx_ing_", KeyScope.read: "ofx_read_", KeyScope.annotate: "ofx_ann_"}
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,9 @@ def build_api_key(
     scope: KeyScope,
     source_id: uuid.UUID | None = None,
     name: str = "",
+    project_id: uuid.UUID | None = None,
+    expires_at: datetime | None = None,
+    allowed_operations: list[str] | None = None,
 ) -> tuple[ApiKey, str]:
     """One issuance path for admin endpoints and bootstrap: returns the row
     to persist and the plaintext to show exactly once."""
@@ -53,5 +57,16 @@ def build_api_key(
         key_hash=issued.key_hash,
         key_prefix=issued.key_prefix,
         name=name,
+        project_id=project_id,
+        expires_at=expires_at,
+        allowed_operations=allowed_operations,
     )
     return row, issued.plaintext
+
+
+def key_is_active(key: ApiKey | None) -> bool:
+    return (
+        key is not None
+        and key.revoked_at is None
+        and (key.expires_at is None or key.expires_at.replace(tzinfo=UTC) > datetime.now(tz=UTC))
+    )

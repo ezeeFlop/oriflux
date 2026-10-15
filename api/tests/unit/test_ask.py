@@ -48,7 +48,9 @@ class TestCompile:
     async def test_valid_model_output_compiles(self) -> None:
         gateway = FakeGateway([GOOD])
         request = await compile_question(
-            gateway, "org-1", question="quels pays ce mois-ci ?"  # type: ignore[arg-type]
+            gateway,
+            "org-1",
+            question="quels pays ce mois-ci ?",  # type: ignore[arg-type]
         )
         assert request.metric == "visitors"
         assert request.dimensions == ["country"]

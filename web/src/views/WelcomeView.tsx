@@ -4,7 +4,7 @@
  *  and watches, through the standard query contract, for the very first
  *  event to arrive before opening the portfolio. */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -36,14 +36,14 @@ function Flame() {
   );
 }
 
-function FirstEventWatch({ project }: { project: Project }) {
+function FirstEventWatch({ project, sourceType }: { project: Project; sourceType: SourceType }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const probe = useQuery({
-    queryKey: ["first-event", project.id],
+    queryKey: ["first-event", project.id, sourceType],
     queryFn: () =>
       runQuery({
-        metric: "pageviews",
+        metric: sourceType === "api" ? "api_requests" : sourceType === "app" ? "custom_events" : "pageviews",
         filters: [{ dimension: "project_id", op: "eq", value: project.id }],
         period: lastMinutes(60),
       }),
@@ -55,7 +55,7 @@ function FirstEventWatch({ project }: { project: Project }) {
       {received ? (
         <>
           <p className="text-sm font-semibold text-up">{t("welcome.firstEventReceived")}</p>
-          <button onClick={() => navigate("/")} className={`mt-3 ${PRIMARY_BUTTON}`}>
+          <button onClick={() => { sessionStorage.removeItem("oriflux.onboarding"); navigate("/"); }} className={`mt-3 ${PRIMARY_BUTTON}`}>
             {t("welcome.openPortfolio")}
           </button>
         </>
@@ -68,7 +68,7 @@ function FirstEventWatch({ project }: { project: Project }) {
             {t("welcome.waitingFirstEvent")}
           </p>
           <button
-            onClick={() => navigate("/")}
+            onClick={() => { sessionStorage.removeItem("oriflux.onboarding"); navigate("/"); }}
             className="mt-3 text-xs text-ink-soft underline hover:text-flame"
           >
             {t("welcome.skip")}
@@ -85,17 +85,26 @@ export default function WelcomeView() {
 
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
 
-  const [step, setStep] = useState<Step>("org");
+  const [saved] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem("oriflux.onboarding") ?? "null") as {
+      step: Step; orgId: string | null; project: Project | null; source: Source | null; issued: IssuedKey | null;
+    } | null; } catch { return null; }
+  });
+  const [step, setStep] = useState<Step>(saved?.step ?? "org");
   const [orgName, setOrgName] = useState("");
   const [orgSlug, setOrgSlug] = useState("");
-  const [orgId, setOrgId] = useState<string | null>(null);
+  const [orgId, setOrgId] = useState<string | null>(saved?.orgId ?? null);
   const [projectName, setProjectName] = useState("");
   const [projectSlug, setProjectSlug] = useState("");
-  const [project, setProject] = useState<Project | null>(null);
+  const [project, setProject] = useState<Project | null>(saved?.project ?? null);
   const [sourceName, setSourceName] = useState("");
   const [sourceType, setSourceType] = useState<SourceType>("web");
-  const [source, setSource] = useState<Source | null>(null);
-  const [issued, setIssued] = useState<IssuedKey | null>(null);
+  const [source, setSource] = useState<Source | null>(saved?.source ?? null);
+  const [issued, setIssued] = useState<IssuedKey | null>(saved?.issued ?? null);
+
+  useEffect(() => {
+    if (step !== "org") sessionStorage.setItem("oriflux.onboarding", JSON.stringify({ step, orgId, project, source, issued }));
+  }, [step, orgId, project, source, issued]);
 
   const createOrg = useMutation({
     mutationFn: () =>
@@ -119,14 +128,18 @@ export default function WelcomeView() {
     },
   });
 
+  const issueKey = useMutation({
+    mutationFn: (target: Source) => issueIngestKey(target.id, target.name),
+    onSuccess: setIssued,
+  });
+
   const createSourceStep = useMutation({
     mutationFn: () =>
       createSource((project as Project).id, { type: sourceType, name: sourceName }),
-    onSuccess: async (created) => {
+    onSuccess: (created) => {
       setSource(created);
-      const key = await issueIngestKey(created.id, created.name);
-      setIssued(key);
       setStep("integrate");
+      issueKey.mutate(created);
     },
   });
 
@@ -174,7 +187,7 @@ export default function WelcomeView() {
             />
             <button
               type="submit"
-              disabled={orgName.trim() === "" || orgSlug.trim() === ""}
+              disabled={createOrg.isPending || orgName.trim() === "" || orgSlug.trim() === ""}
               className={PRIMARY_BUTTON}
             >
               {t("welcome.createOrg")}
@@ -209,7 +222,7 @@ export default function WelcomeView() {
             />
             <button
               type="submit"
-              disabled={projectName.trim() === "" || projectSlug.trim() === ""}
+              disabled={createProjectStep.isPending || projectName.trim() === "" || projectSlug.trim() === ""}
               className={PRIMARY_BUTTON}
             >
               {t("settings.createProject")}
@@ -243,7 +256,7 @@ export default function WelcomeView() {
             </select>
             <button
               type="submit"
-              disabled={sourceName.trim() === ""}
+              disabled={createSourceStep.isPending || sourceName.trim() === ""}
               className={PRIMARY_BUTTON}
             >
               {t("settings.addSource")}
@@ -251,6 +264,12 @@ export default function WelcomeView() {
           </form>
         )}
 
+        {step === "integrate" && !issued && source && <div className="mt-5 space-y-3">
+          {issueKey.isPending ? <p role="status">{t("common.loading")}</p> : <>
+            <p role="alert">{t("welcome.issueKeyRetry")}</p>
+            <button className={PRIMARY_BUTTON} onClick={() => issueKey.mutate(source)}>{t("settings.issueIngestKey")}</button>
+          </>}
+        </div>}
         {step === "integrate" && issued && (
           <div className="mt-5">
             <p className="text-sm text-down">{t("settings.keyModalWarning")}</p>
@@ -268,7 +287,7 @@ export default function WelcomeView() {
                 <CopyButton text={snippet} label={t("settings.copySnippet")} />
               </div>
             )}
-            {project && <FirstEventWatch project={project} />}
+            {project && <FirstEventWatch project={project} sourceType={source?.type ?? "web"} />}
           </div>
         )}
       </div>

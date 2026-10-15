@@ -42,7 +42,7 @@ describe("term lists derived from the i18n bundle", () => {
     expect(dimensionTerms).toContain("country");
     // project_id is exempt from the glossary → absent from the rendered lists
     expect(dimensionTerms).not.toContain("project_id");
-    expect(metricTerms.length + dimensionTerms.length).toBe(38);
+    expect(metricTerms.length + dimensionTerms.length).toBe(41);
   });
 });
 

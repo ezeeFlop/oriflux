@@ -110,7 +110,7 @@ describe("create-inline empty states with docs links", () => {
   it("goals: empty list keeps the creation form and links the docs", async () => {
     renderApp("/p/p1/goals");
     expect(await screen.findByText(/Aucun objectif/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ajouter" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ajouter" })).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: "Consulter la documentation →" }).length,
     ).toBeGreaterThan(0);

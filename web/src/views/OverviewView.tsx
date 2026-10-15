@@ -72,8 +72,8 @@ export default function OverviewView() {
   const { period, granularity, projects } = useDashboard();
   const projectName = projects.find((p) => p.id === projectId)?.name ?? "";
 
-  const visitors = useMetric({ metric: "visitors", projectId, projectOnly: true, forceCompare: true });
-  const pageviews = useMetric({ metric: "pageviews", projectId, projectOnly: true, forceCompare: true });
+  const visitors = useMetric({ metric: "visitors", projectId, forceCompare: true });
+  const pageviews = useMetric({ metric: "pageviews", projectId, forceCompare: true });
   const sessions = useMetric({ metric: "sessions", projectId, projectOnly: true, forceCompare: true });
   const apiRequests = useMetric({ metric: "api_requests", projectId, projectOnly: true, forceCompare: true });
   const apiErrors = useMetric({ metric: "api_error_rate_5xx", projectId, projectOnly: true, forceCompare: true });
@@ -91,7 +91,7 @@ export default function OverviewView() {
   });
 
   const webTrend = useMetric({
-    metric: "pageviews", withGranularity: true, projectId, projectOnly: true,
+    metric: "pageviews", withGranularity: true, projectId,
   });
   const apiTrend = useMetric({
     metric: "api_requests", withGranularity: true, projectId, projectOnly: true,

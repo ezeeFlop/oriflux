@@ -17,11 +17,13 @@ from tests.unit.test_auth_and_admin import create_org_chain
 
 
 def q(metric: str, **extra) -> QueryRequest:  # type: ignore[no-untyped-def]
-    return QueryRequest.model_validate({
-        "metric": metric,
-        "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"},
-        **extra,
-    })
+    return QueryRequest.model_validate(
+        {
+            "metric": metric,
+            "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"},
+            **extra,
+        }
+    )
 
 
 class TestAllowList:
@@ -31,7 +33,7 @@ class TestAllowList:
         assert is_public_query(q("pageviews", dimensions=["page"]))
 
     def test_revenue_and_api_internals_are_rejected(self) -> None:
-        assert not is_public_query(q("revenue"))
+        assert not is_public_query(q("revenue", dimensions=["currency"]))
         assert not is_public_query(q("api_error_rate_5xx"))
 
     def test_non_curated_dimensions_are_rejected(self) -> None:
@@ -47,13 +49,13 @@ async def project(api_client: httpx.AsyncClient) -> tuple[dict[str, str], str, s
 
 class TestShareTokens:
     async def test_mint_serves_public_then_revoke_blocks(
-        self, api_client: httpx.AsyncClient,
-        project: tuple[dict[str, str], str, str], fake_executor: FakeExecutor,
+        self,
+        api_client: httpx.AsyncClient,
+        project: tuple[dict[str, str], str, str],
+        fake_executor: FakeExecutor,
     ) -> None:
         owner, _, project_id = project
-        minted = await api_client.post(
-            f"/api/v1/projects/{project_id}/share", headers=owner
-        )
+        minted = await api_client.post(f"/api/v1/projects/{project_id}/share", headers=owner)
         assert minted.status_code == 201, minted.text
         token = minted.json()["token"]
         assert token.startswith("ofx_pub_")
@@ -61,50 +63,59 @@ class TestShareTokens:
         fake_executor.rows = [{"country": "FR", "value": 10}]
         public = await api_client.post(
             f"/public/{token}/query",
-            json={"metric": "visitors", "dimensions": ["country"],
-                  "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"}},
+            json={
+                "metric": "visitors",
+                "dimensions": ["country"],
+                "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"},
+            },
         )
         assert public.status_code == 200, public.text
         assert public.json()["results"] == [{"country": "FR", "value": 10}]
         assert public.headers["x-robots-tag"] == "noindex"
 
-        revoked = await api_client.delete(
-            f"/api/v1/share/{minted.json()['id']}", headers=owner
-        )
+        revoked = await api_client.delete(f"/api/v1/share/{minted.json()['id']}", headers=owner)
         assert revoked.status_code == 204
         after = await api_client.post(
             f"/public/{token}/query",
-            json={"metric": "visitors",
-                  "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"}},
+            json={
+                "metric": "visitors",
+                "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"},
+            },
         )
         assert after.status_code == 401
 
     async def test_public_query_outside_the_allowlist_is_rejected(
-        self, api_client: httpx.AsyncClient, project: tuple[dict[str, str], str, str],
+        self,
+        api_client: httpx.AsyncClient,
+        project: tuple[dict[str, str], str, str],
     ) -> None:
         owner, _, project_id = project
-        token = (await api_client.post(
-            f"/api/v1/projects/{project_id}/share", headers=owner
-        )).json()["token"]
+        token = (
+            await api_client.post(f"/api/v1/projects/{project_id}/share", headers=owner)
+        ).json()["token"]
         blocked = await api_client.post(
             f"/public/{token}/query",
-            json={"metric": "revenue",
-                  "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"}},
+            json={
+                "metric": "revenue",
+                "dimensions": ["currency"],
+                "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-07-08T00:00:00Z"},
+            },
         )
         assert blocked.status_code == 403
 
     async def test_viewer_cannot_mint(
-        self, api_client: httpx.AsyncClient, project: tuple[dict[str, str], str, str],
+        self,
+        api_client: httpx.AsyncClient,
+        project: tuple[dict[str, str], str, str],
     ) -> None:
         owner, org_id, project_id = project
         await api_client.post(
             f"/api/v1/orgs/{org_id}/members",
-            json={"email": "bob@sponge-theory.io", "role": "viewer"}, headers=owner,
+            json={"email": "bob@sponge-theory.io", "role": "viewer"},
+            headers=owner,
         )
         viewer = await login(api_client, "bob")
-        forbidden = await api_client.post(
-            f"/api/v1/projects/{project_id}/share", headers=viewer
-        )
+        forbidden = await api_client.post(f"/api/v1/projects/{project_id}/share", headers=viewer)
         assert forbidden.status_code == 403
 
 
@@ -116,11 +127,18 @@ class TestPublicPricing:
     ) -> None:
         async with db_sessionmaker() as session:
             session.add(Plan(slug="free", name="Free", monthly_events=100_000))
-            session.add(Plan(
-                slug="pro", name="Pro", monthly_events=1_000_000,
-                stripe_price_id="price_pro", stripe_price_id_annual="price_pro_yr",
-                amount_cents=1900, amount_cents_annual=19000, currency="eur",
-            ))
+            session.add(
+                Plan(
+                    slug="pro",
+                    name="Pro",
+                    monthly_events=1_000_000,
+                    stripe_price_id="price_pro",
+                    stripe_price_id_annual="price_pro_yr",
+                    amount_cents=1900,
+                    amount_cents_annual=19000,
+                    currency="eur",
+                )
+            )
             session.add(Plan(slug="internal", name="Internal", monthly_events=None))
             await session.commit()
 

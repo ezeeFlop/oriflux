@@ -49,9 +49,7 @@ class TestRunDetection:
         self, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
         project = await seed_project(db_sessionmaker)
-        detections = await run_detection(
-            db_sessionmaker, SeriesExecutor(collapse=True), now=NOW
-        )
+        detections = await run_detection(db_sessionmaker, SeriesExecutor(collapse=True), now=NOW)
         assert detections >= 1
         async with db_sessionmaker() as session:
             events = (await session.execute(select(AnomalyEvent))).scalars().all()

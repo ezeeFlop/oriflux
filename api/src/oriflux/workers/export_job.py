@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from oriflux.db.models import ExportSchedule
 from oriflux.query.engine import build_query
 from oriflux.query.models import QueryRequest
+from oriflux.security.csv import safe_csv_rows
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def rows_to_csv(rows: list[dict[str, Any]]) -> bytes:
     if rows:
         writer = csv.DictWriter(buffer, fieldnames=list(rows[0].keys()))
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows(safe_csv_rows(rows))
     return buffer.getvalue().encode()
 
 
@@ -68,7 +69,7 @@ async def run_exports(
         sql, params = build_query(request, org_id=str(org_id))
         rows = executor.execute(sql, params)
         path = f"{org_id}/{name}/{today.date().isoformat()}.csv"
-        write_object(path, rows_to_csv(rows[:100_000]))
+        write_object(path, rows_to_csv(rows))
         dumped += 1
         logger.info("export dumped: %s (%d rows)", path, len(rows))
     return dumped

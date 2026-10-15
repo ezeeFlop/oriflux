@@ -30,8 +30,12 @@ def detect_findings(metrics: dict[str, tuple[float, float]]) -> list[Finding]:
         if previous == 0:
             findings.append(
                 Finding(
-                    key=f"new:{metric}", kind="new", metric=metric,
-                    current=current, previous=0.0, delta_pct=100.0,
+                    key=f"new:{metric}",
+                    kind="new",
+                    metric=metric,
+                    current=current,
+                    previous=0.0,
+                    delta_pct=100.0,
                 )
             )
             continue
@@ -40,8 +44,12 @@ def detect_findings(metrics: dict[str, tuple[float, float]]) -> list[Finding]:
             continue
         findings.append(
             Finding(
-                key=f"trend:{metric}", kind="trend", metric=metric,
-                current=current, previous=previous, delta_pct=delta_pct,
+                key=f"trend:{metric}",
+                kind="trend",
+                metric=metric,
+                current=current,
+                previous=previous,
+                delta_pct=delta_pct,
             )
         )
     return findings

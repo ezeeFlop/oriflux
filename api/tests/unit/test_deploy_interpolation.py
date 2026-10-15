@@ -23,7 +23,6 @@ def test_no_interpolation_default_contains_a_brace(name: str) -> None:
     offenders = [
         f"{name}:{n}: {line.strip()}"
         for n, line in enumerate(path.read_text().splitlines(), 1)
-        if not line.lstrip().startswith("#")
-        and re.search(r"\$\{[A-Z0-9_]+:?-[^}]*\{", line)
+        if not line.lstrip().startswith("#") and re.search(r"\$\{[A-Z0-9_]+:?-[^}]*\{", line)
     ]
     assert offenders == [], "brace inside an interpolation default:\n" + "\n".join(offenders)

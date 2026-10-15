@@ -6,8 +6,8 @@ pre-aggregation: ingest resolves it to country/ASN then discards it.
 Latencies land in fixed log-spaced buckets so the payload stays tiny.
 
 Cardinality is hard-capped: once `max_keys` distinct keys exist in the
-window, NEW keys collapse into one overflow bucket per (endpoint, method,
-status, consumer) with the IP dropped — the data stays honest about itself
+window, NEW keys collapse into at most five status-class overflow buckets
+with all identifying dimensions dropped — the data stays honest about itself
 (geo shows as unresolved server-side) instead of growing without bound.
 """
 
@@ -17,8 +17,29 @@ from dataclasses import dataclass, field
 from typing import Any
 
 LATENCY_BUCKETS_MS: tuple[int, ...] = (
-    1, 2, 3, 5, 8, 13, 20, 30, 50, 80, 130, 200, 300, 500, 800,
-    1300, 2000, 3000, 5000, 8000, 13000, 20000, 30000,
+    1,
+    2,
+    3,
+    5,
+    8,
+    13,
+    20,
+    30,
+    50,
+    80,
+    130,
+    200,
+    300,
+    500,
+    800,
+    1300,
+    2000,
+    3000,
+    5000,
+    8000,
+    13000,
+    20000,
+    30000,
 )
 
 _Key = tuple[str, str, int, str, str]  # endpoint, method, status, consumer, ip
@@ -40,7 +61,7 @@ class _Cell:
 
 class Aggregator:
     def __init__(self, max_keys: int = 2000) -> None:
-        self._max_keys = max_keys
+        self._max_keys = max(1, min(max_keys, 3995))
         self._lock = threading.Lock()
         self._window: dict[_Key, _Cell] = {}
         self._overflow_count = 0
@@ -58,17 +79,16 @@ class Aggregator:
         bytes_in: int,
         bytes_out: int,
     ) -> None:
-        key: _Key = (endpoint, method, status_code, consumer, ip)
+        key: _Key = (endpoint[:200], method[:16], status_code, consumer[:128], ip[:64])
         bucket = _bucket_for(latency_ms)
         with self._lock:
             cell = self._window.get(key)
             if cell is None:
                 if len(self._window) >= self._max_keys:
-                    key = (endpoint, method, status_code, consumer, "")
-                    cell = self._window.get(key)
-                    if cell is None or not cell.overflow:
-                        cell = self._window.setdefault(key, _Cell(overflow=True))
-                        cell.overflow = True
+                    # Five fixed status-class buckets preserve error ratios while
+                    # bounding all dimensions (including attacker-controlled paths).
+                    key = ("/__overflow__", "OTHER", status_code // 100 * 100, "", "")
+                    cell = self._window.setdefault(key, _Cell(overflow=True))
                     self._overflow_count += 1
                 else:
                     cell = _Cell()

@@ -24,14 +24,11 @@ router = APIRouter(prefix="/api/v1/classification", tags=["classification"])
 
 
 def _canonical_list() -> dict[str, object]:
-    crawlers = (
-        [{"pattern": p, "name": n, "class": "ai_agent"} for p, n in AI_AGENT_PATTERNS.items()]
-        + [{"pattern": p, "name": n, "class": "bot"} for p, n in BOT_PATTERNS.items()]
-    )
+    crawlers = [
+        {"pattern": p, "name": n, "class": "ai_agent"} for p, n in AI_AGENT_PATTERNS.items()
+    ] + [{"pattern": p, "name": n, "class": "bot"} for p, n in BOT_PATTERNS.items()]
     crawlers.sort(key=lambda c: (c["class"], c["name"]))
-    version = hashlib.sha256(
-        json.dumps(crawlers, sort_keys=True).encode()
-    ).hexdigest()[:12]
+    version = hashlib.sha256(json.dumps(crawlers, sort_keys=True).encode()).hexdigest()[:12]
     return {"version": version, "crawlers": crawlers}
 
 
@@ -60,7 +57,5 @@ async def classify(
     org_id: str = Depends(require_read_key_org),
 ) -> dict[str, str]:
     ua_class, crawler = classify_traffic(payload.user_agent)
-    traffic_class, reason = refine_traffic(
-        ua_class, crawler, user_agent=payload.user_agent
-    )
+    traffic_class, reason = refine_traffic(ua_class, crawler, user_agent=payload.user_agent)
     return {"traffic_class": traffic_class, "reason": reason}

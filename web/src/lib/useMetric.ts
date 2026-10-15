@@ -27,7 +27,7 @@ interface MetricOptions {
 }
 
 export function useMetric(options: MetricOptions) {
-  const { period, granularity, compare, webFilters, geo } = useDashboard();
+  const { orgId, period, granularity, compare, webFilters, geo } = useDashboard();
   const filters: QueryFilter[] = options.projectOnly
     ? [{ dimension: "project_id", op: "eq", value: options.projectId }]
     : webFilters(options.projectId, { ignoreGeo: options.ignoreGeo });
@@ -53,7 +53,7 @@ export function useMetric(options: MetricOptions) {
   };
 
   return useQuery<QueryResponse>({
-    queryKey: ["query", request],
+    queryKey: ["query", orgId, request],
     queryFn: () => runQuery(request),
     refetchInterval: options.refetchIntervalMs,
     placeholderData:

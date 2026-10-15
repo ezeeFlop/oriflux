@@ -41,7 +41,7 @@ beforeEach(() => {
     http.post("/api/v1/sources/:sourceId/keys", () => {
       const row: ApiKeyRow = {
         id: `k-${keys.length + 1}`,
-        scope: "ingest",
+        scope: "ingest", project_id: null, expires_at: null, last_used_at: null, allowed_operations: null,
         name: "site",
         key_prefix: "ofx_ing_abc",
         source_id: "s-1",
@@ -50,14 +50,14 @@ beforeEach(() => {
       };
       keys = [...keys, row];
       return HttpResponse.json(
-        { id: row.id, key: "ofx_ing_PLAINTEXT_ONCE", key_prefix: row.key_prefix, scope: "ingest", name: row.name },
+        { id: row.id, key: "ofx_ing_PLAINTEXT_ONCE", key_prefix: row.key_prefix, scope: "ingest", project_id: null, expires_at: null, last_used_at: null, allowed_operations: null, name: row.name },
         { status: 201 },
       );
     }),
     http.post("/api/v1/orgs/:orgId/keys", () => {
       const row: ApiKeyRow = {
         id: `k-${keys.length + 1}`,
-        scope: "read",
+        scope: "read", project_id: null, expires_at: null, last_used_at: null, allowed_operations: null,
         name: "mcp",
         key_prefix: "ofx_read_xyz",
         source_id: null,
@@ -66,7 +66,7 @@ beforeEach(() => {
       };
       keys = [...keys, row];
       return HttpResponse.json(
-        { id: row.id, key: "ofx_read_PLAINTEXT_ONCE", key_prefix: row.key_prefix, scope: "read", name: row.name },
+        { id: row.id, key: "ofx_read_PLAINTEXT_ONCE", key_prefix: row.key_prefix, scope: "read", project_id: null, expires_at: null, last_used_at: null, allowed_operations: null, name: row.name },
         { status: 201 },
       );
     }),
@@ -146,7 +146,7 @@ describe("org settings — connect to Claude (MCP)", () => {
     renderApp("/settings/org");
     const heading = await screen.findByRole("heading", { name: "Connexion à Claude" });
     const panel = within(heading.closest("section")!);
-    expect(panel.getByText("https://api.oriflux.sponge-theory.dev/mcp")).toBeInTheDocument();
+    expect(panel.getByText(`${window.location.origin}/mcp`)).toBeInTheDocument();
     expect(panel.getByText(/\/plugin marketplace add ezeeFlop\/claude-plugins/)).toBeInTheDocument();
     expect(panel.getByText(/\/plugin install oriflux@sponge-theory/)).toBeInTheDocument();
   });
@@ -156,7 +156,7 @@ describe("org settings — connect to Claude (MCP)", () => {
     const heading = await screen.findByRole("heading", { name: "Connexion à Claude" });
     const panel = within(heading.closest("section")!);
     expect(
-      panel.getByText(/"url": "https:\/\/api\.oriflux\.sponge-theory\.dev\/mcp"/),
+      panel.getByText(/"url": "http:\/\/localhost:\d+\/mcp"/),
     ).toBeInTheDocument();
     expect(panel.getByText(/Bearer ofx_read_/)).toBeInTheDocument();
     expect(panel.getByRole("link", { name: "Guide API & MCP" })).toBeInTheDocument();

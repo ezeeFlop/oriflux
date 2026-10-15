@@ -13,3 +13,6 @@ sdk/python/dist/
 
 .playwright-mcp/
 *.local.md
+
+# macOS file metadata
+.DS_Store

@@ -28,8 +28,9 @@ class ChatGateway(Protocol):
     @property
     def enabled(self) -> bool: ...
 
-    async def chat(self, org_id: str, *, feature: str, messages: list[dict[str, str]],
-                   temperature: float = 0.2) -> str: ...
+    async def chat(
+        self, org_id: str, *, feature: str, messages: list[dict[str, str]], temperature: float = 0.2
+    ) -> str: ...
 
 
 def dimensions_for(metric: str) -> tuple[str, ...]:
@@ -50,12 +51,14 @@ def rank_contributors(
     contributors: dict[str, list[dict[str, Any]]] = {}
     for dimension in dimensions or dimensions_for(metric):
         try:
-            request = QueryRequest.model_validate({
-                "metric": metric,
-                "dimensions": [dimension],
-                "filters": [{"dimension": "project_id", "op": "eq", "value": project_id}],
-                "period": {"start": window[0], "end": window[1]},
-            })
+            request = QueryRequest.model_validate(
+                {
+                    "metric": metric,
+                    "dimensions": [dimension],
+                    "filters": [{"dimension": "project_id", "op": "eq", "value": project_id}],
+                    "period": {"start": window[0], "end": window[1]},
+                }
+            )
         except Exception:  # noqa: BLE001 — dimension not valid for this metric
             continue
         sql, params = build_query(request, org_id=org_id)
@@ -92,10 +95,13 @@ async def explain_movement(
             org_id,
             feature="explain",
             messages=[
-                {"role": "system", "content": (
-                    "Diagnose this metric movement in 1-2 sentences (French), citing "
-                    "ONLY the provided contributor numbers and releases. No speculation."
-                )},
+                {
+                    "role": "system",
+                    "content": (
+                        "Diagnose this metric movement in 1-2 sentences (French), citing "
+                        "ONLY the provided contributor numbers and releases. No speculation."
+                    ),
+                },
                 {"role": "user", "content": json.dumps(prompt, default=str)},
             ],
         )

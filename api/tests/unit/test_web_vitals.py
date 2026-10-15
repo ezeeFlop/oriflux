@@ -29,16 +29,19 @@ class TestVitalWireContract:
     @pytest.mark.parametrize("name", ["fps", "LCP", ""])
     def test_unknown_vital_names_are_rejected(self, name: str) -> None:
         with pytest.raises(ValidationError):
-            VitalIn.model_validate({"type": "vital", "name": name, "value": 1.0,
-                                    "url": "https://a.io/"})
+            VitalIn.model_validate(
+                {"type": "vital", "name": name, "value": 1.0, "url": "https://a.io/"}
+            )
 
     def test_negative_or_absurd_values_are_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            VitalIn.model_validate({"type": "vital", "name": "cls", "value": -1,
-                                    "url": "https://a.io/"})
+            VitalIn.model_validate(
+                {"type": "vital", "name": "cls", "value": -1, "url": "https://a.io/"}
+            )
         with pytest.raises(ValidationError):
-            VitalIn.model_validate({"type": "vital", "name": "lcp", "value": 1e9,
-                                    "url": "https://a.io/"})
+            VitalIn.model_validate(
+                {"type": "vital", "name": "lcp", "value": 1e9, "url": "https://a.io/"}
+            )
 
     def test_enriched_vital_carries_the_value_and_prefixed_name(self) -> None:
         from datetime import UTC, datetime

@@ -23,14 +23,30 @@ def q(**overrides: object) -> QueryRequest:
 class TestVocabulary:
     def test_all_standard_web_metrics_are_registered(self) -> None:
         assert {
-            "pageviews", "visitors", "sessions", "bounce_rate", "session_duration",
+            "pageviews",
+            "visitors",
+            "sessions",
+            "bounce_rate",
+            "session_duration",
         } <= set(METRICS)
 
     def test_all_standard_web_dimensions_are_registered(self) -> None:
         assert {
-            "project_id", "country", "region", "city", "asn", "page", "referrer",
-            "utm_source", "utm_medium", "utm_campaign", "device", "os", "browser",
-            "locale", "traffic_class",
+            "project_id",
+            "country",
+            "region",
+            "city",
+            "asn",
+            "page",
+            "referrer",
+            "utm_source",
+            "utm_medium",
+            "utm_campaign",
+            "device",
+            "os",
+            "browser",
+            "locale",
+            "traffic_class",
         } <= set(DIMENSIONS)
 
     def test_every_compatible_dimension_is_filterable_and_groupable(self) -> None:
@@ -38,10 +54,20 @@ class TestVocabulary:
             for dimension_name, dimension in DIMENSIONS.items():
                 if metric.source not in dimension.sources:
                     continue
+                if metric.shape == "mrr" and dimension_name not in {"currency", "project_id"}:
+                    continue
+                money_filter = (
+                    [{"dimension": "currency", "op": "eq", "value": "eur"}]
+                    if metric_name in {"revenue", "mrr", "mrr_change"}
+                    else []
+                )
                 request = q(
                     metric=metric_name,
                     dimensions=[dimension_name],
-                    filters=[{"dimension": dimension_name, "op": "eq", "value": "x"}],
+                    filters=[
+                        {"dimension": dimension_name, "op": "eq", "value": "x"},
+                        *money_filter,
+                    ],
                 )
                 sql, params = build_query(request, org_id="o")
                 assert "value" in sql

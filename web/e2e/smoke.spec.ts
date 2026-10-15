@@ -19,11 +19,13 @@ const session = existsSync(sessionPath)
 
 test.skip(session === null, "deploy/ compose stack is not running");
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "oriflux_session", value: session!.token,
+    url: baseURL!, httpOnly: true, sameSite: "Strict" }]);
   await page.goto("/login");
   await page.evaluate(
-    ([token, org]) => {
-      localStorage.setItem("oriflux.token", token);
+    ([_token, org]) => {
+      localStorage.setItem("oriflux.token", "cookie");
       localStorage.setItem("oriflux.org", org);
       localStorage.setItem("oriflux.lang", "fr");
     },
@@ -31,7 +33,8 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("unauthenticated visitors land on the login screen", async ({ page }) => {
+test("unauthenticated visitors land on the login screen", async ({ page, context }) => {
+  await context.clearCookies();
   await page.evaluate(() => localStorage.clear());
   await page.goto("/");
   await expect(page.getByText("Le plan de contrôle analytics de Sponge Theory")).toBeVisible();
@@ -61,4 +64,18 @@ test("api analytics renders endpoints and caller geography", async ({ page }) =>
   await page.goto(`/p/${session!.projectId}/api?period=30d`);
   await expect(page.getByText("Points d'accès")).toBeVisible();
   await expect(page.getByText("Géographie des appelants")).toBeVisible();
+});
+
+
+test("mobile screens keep the page within the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const route of ["/", `/p/${session!.projectId}/web`, `/p/${session!.projectId}/api`,
+    `/p/${session!.projectId}/alerts`, "/settings/org"]) {
+    await page.goto(route);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("main")).toBeVisible();
+    await expect.poll(() => page.evaluate(() =>
+      document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  }
+  await page.screenshot({ path: "/tmp/oriflux-mobile.png", fullPage: true });
 });

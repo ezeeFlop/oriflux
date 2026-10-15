@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { auth, loginWithGoogle } from "../lib/api";
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+import { runtime } from "../lib/runtime";
 
 declare global {
   interface Window {
@@ -25,17 +25,17 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) return;
+    if (!runtime.google_client_id) return;
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.onload = () => {
       window.google?.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
+        client_id: runtime.google_client_id,
         callback: async (response: { credential: string }) => {
           try {
-            const { access_token } = await loginWithGoogle(response.credential);
-            auth.token = access_token;
+            await loginWithGoogle(response.credential);
+            auth.token = "cookie";
             navigate("/");
           } catch {
             setError(t("common.error"));
@@ -63,7 +63,7 @@ export default function Login() {
         <h1 className="mt-3 font-display text-3xl font-bold tracking-tight">{t("app.name")}</h1>
         <p className="mt-1 text-sm text-ink-soft">{t("login.subtitle")}</p>
         <div className="mt-6 flex justify-center">
-          {GOOGLE_CLIENT_ID ? (
+          {runtime.google_client_id ? (
             <div ref={buttonHost} />
           ) : (
             <p className="text-xs text-down">{t("login.missingClientId")}</p>

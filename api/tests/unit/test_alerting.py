@@ -42,9 +42,7 @@ class TestSsrfValidation:
 
 
 class TestNotifierRetry:
-    def test_slack_delivery_retries_then_succeeds(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_slack_delivery_retries_then_succeeds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from oriflux.alerting import notify as notify_module
         from oriflux.alerting.notify import AlertNotifier
         from oriflux.config import Settings
@@ -65,17 +63,20 @@ class TestNotifierRetry:
         monkeypatch.setattr(notify_module.time, "sleep", lambda _: None)
 
         rule = AlertRule(
-            org_id=uuid.uuid4(), name="r", metric="pageviews", filters=[],
-            condition="gt", threshold=1.0, window_minutes=5,
+            org_id=uuid.uuid4(),
+            name="r",
+            metric="pageviews",
+            filters=[],
+            condition="gt",
+            threshold=1.0,
+            window_minutes=5,
             slack_webhook_url="https://hooks.example/x",
         )
         notifier = AlertNotifier(Settings(allow_private_webhooks=True))
         notifier.notify(rule, kind="firing", value=9.0)  # must not raise
         assert len(attempts) == 3  # failed, failed, delivered
 
-    def test_exhausted_retries_are_logged_not_raised(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_exhausted_retries_are_logged_not_raised(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from oriflux.alerting import notify as notify_module
         from oriflux.alerting.notify import AlertNotifier
         from oriflux.config import Settings
@@ -86,13 +87,16 @@ class TestNotifierRetry:
         monkeypatch.setattr(notify_module.requests, "post", always_down)
         monkeypatch.setattr(notify_module.time, "sleep", lambda _: None)
         rule = AlertRule(
-            org_id=uuid.uuid4(), name="r", metric="pageviews", filters=[],
-            condition="gt", threshold=1.0, window_minutes=5,
+            org_id=uuid.uuid4(),
+            name="r",
+            metric="pageviews",
+            filters=[],
+            condition="gt",
+            threshold=1.0,
+            window_minutes=5,
             slack_webhook_url="https://hooks.example/x",
         )
-        AlertNotifier(Settings(allow_private_webhooks=True)).notify(
-            rule, kind="firing", value=9.0
-        )
+        AlertNotifier(Settings(allow_private_webhooks=True)).notify(rule, kind="firing", value=9.0)
 
 
 class RecordingNotifier:
@@ -191,6 +195,7 @@ class TestStateMachine:
         await evaluator.run_once(now=datetime(2026, 7, 10, 12, 2, tzinfo=UTC))
 
         assert [k for k, _ in notifier.messages] == ["firing", "resolved"]
+        assert notifier.messages[-1][1].endswith(": 0.2")
         async with db_sessionmaker() as session:
             event = (await session.execute(select(AlertEvent))).scalar_one()
             assert event.resolved_at is not None
@@ -254,3 +259,35 @@ class TestStateMachine:
         executor.value = 9.0
         evaluator = Evaluator(db_sessionmaker, executor, ExplodingNotifier())
         await evaluator.run_once(now=datetime(2026, 7, 10, 12, 0, tzinfo=UTC))  # must not raise
+
+
+async def test_partial_delivery_never_resends_successful_channel(db_sessionmaker, executor):
+    rule = await seed_rule(db_sessionmaker)
+    async with db_sessionmaker() as session:
+        row = await session.get(AlertRule, rule.id)
+        row.slack_webhook_url = "https://example.com/hook"
+        row.email = "alerts@example.com"
+        await session.commit()
+
+    class Partial:
+        def __init__(self):
+            self.webhooks = 0
+            self.emails = 0
+
+        def notify(self, rule, **kwargs):
+            result = {}
+            if rule.slack_webhook_url:
+                self.webhooks += 1
+                result["webhook"] = "sent"
+            if rule.email:
+                self.emails += 1
+                result["email"] = "failed" if self.emails == 1 else "disabled"
+            return result
+
+    notifier = Partial()
+    evaluator = Evaluator(db_sessionmaker, executor, notifier)
+    executor.value = 5
+    for _ in range(3):
+        await evaluator.run_once(now=datetime.now(tz=UTC))
+    assert notifier.webhooks == 1
+    assert notifier.emails == 2

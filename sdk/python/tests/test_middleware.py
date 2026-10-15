@@ -26,7 +26,9 @@ async def get_item(request):  # type: ignore[no-untyped-def]
 def make_app() -> tuple[OrifluxMiddleware, Starlette]:
     app = Starlette(routes=[Route("/items/{item_id}", get_item)])
     middleware = OrifluxMiddleware(
-        app, api_key="ofx_ing_test", _autostart=False  # flusher driven manually in tests
+        app,
+        api_key="ofx_ing_test",
+        _autostart=False,  # flusher driven manually in tests
     )
     return middleware, app
 

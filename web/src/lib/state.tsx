@@ -1,23 +1,25 @@
 /** Dashboard-wide state: session, org, projects, period + compare, traffic
  *  class. One context so the period picker affects every widget consistently. */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
+  useEffect,
   useContext,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { auth, fetchMe, listProjects, type Me, type Project, type QueryFilter } from "./api";
+import { auth, apiFetch, fetchMe, listProjects, type Me, type Project, type QueryFilter } from "./api";
 import { granularityFor, periodFor, PERIOD_KEYS, type PeriodKey } from "./periods";
 
 export type TrafficClass = "all" | "human" | "bot" | "ai_agent";
 
 interface Dashboard {
   me: Me | null;
+  canManage: boolean;
   loadingSession: boolean;
   orgId: string | null;
   setOrgId: (id: string) => void;
@@ -41,6 +43,10 @@ interface Dashboard {
 const DashboardContext = createContext<Dashboard | null>(null);
 
 export function DashboardProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [clock, setClock] = useState(0);
+  useEffect(() => { const timer = setInterval(() => setClock(value => value + 1), 60_000);
+    return () => clearInterval(timer); }, []);
   const [orgId, setOrgIdState] = useState<string | null>(auth.orgId);
   const [trafficClass, setTrafficClass] = useState<TrafficClass>("all");
 
@@ -108,11 +114,15 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   });
 
   const setOrgId = useCallback((id: string) => {
+    void queryClient.cancelQueries();
+    queryClient.removeQueries({ predicate: query => query.queryKey[0] !== "me" });
     auth.orgId = id;
     setOrgIdState(id);
-  }, []);
+  }, [queryClient]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    await apiFetch("/api/v1/auth/logout", { method: "POST" });
+    sessionStorage.removeItem("oriflux.onboarding");
     auth.token = null;
     auth.orgId = null;
     window.location.assign("/login");
@@ -122,6 +132,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     const period = periodFor(periodKey);
     return {
       me,
+      canManage: me?.orgs.some(org => org.org_id === effectiveOrg && org.role !== "viewer") ?? false,
       loadingSession,
       orgId: effectiveOrg,
       setOrgId,
@@ -149,7 +160,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       granularity: granularityFor(periodKey),
       logout,
     };
-  }, [me, loadingSession, effectiveOrg, setOrgId, projects, periodKey, setPeriodKey, compare, setCompare, trafficClass, geoCountry, geoRegion, setGeo, logout]);
+  }, [clock, me, loadingSession, effectiveOrg, setOrgId, projects, periodKey, setPeriodKey, compare, setCompare, trafficClass, geoCountry, geoRegion, setGeo, logout]);
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 }

@@ -10,12 +10,12 @@ COPY web/scripts ./scripts
 COPY web/src ./src
 # The shared documentation source (single source, also served by the landing).
 COPY docs/public /app/docs/public
-ARG VITE_GOOGLE_CLIENT_ID=""
-ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
+ARG BUILD_ID=development
 RUN npm run build
+RUN node -e "require('node:fs').writeFileSync('dist/version.json', JSON.stringify({build_id:process.env.BUILD_ID}))"
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.6-alpine
 # templated config: the entrypoint envsubsts ${API_UPSTREAM} at startup
 COPY web/nginx.conf.template /etc/nginx/templates/default.conf.template
-ENV API_UPSTREAM=oriflux_api:8000
+ENV API_UPSTREAM=oriflux_api:8000 INGEST_UPSTREAM=oriflux_ingest:8000
 COPY --from=build /app/web/dist /usr/share/nginx/html

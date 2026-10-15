@@ -45,9 +45,7 @@ async def public_pricing(
     """
     response.headers["Access-Control-Allow-Origin"] = "*"
     response.headers["Cache-Control"] = "public, max-age=300"
-    plans = (
-        (await session.execute(select(Plan).order_by(Plan.monthly_events))).scalars().all()
-    )
+    plans = (await session.execute(select(Plan).order_by(Plan.monthly_events))).scalars().all()
     return [
         PublicPlan(
             slug=p.slug,
@@ -162,9 +160,7 @@ async def public_query(
     share = await _resolve_token(session, token)
     if not is_public_query(request):
         raise HTTPException(status_code=403, detail="metric not available on public dashboards")
-    request.filters.append(
-        Filter(dimension="project_id", op="eq", value=str(share.project_id))
-    )
+    request.filters.append(Filter(dimension="project_id", op="eq", value=str(share.project_id)))
     sql, params = build_query(request, org_id=str(share.org_id))
     executor = http_request.app.state.query_executor()
     results = await asyncio.to_thread(executor.execute, sql, params)

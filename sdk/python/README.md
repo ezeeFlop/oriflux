@@ -34,3 +34,7 @@ while Oriflux is unreachable.
 | `consumer` | `None` | `callable(scope) -> str` to attribute traffic to an API consumer |
 | `flush_interval_s` | `60` | aggregation window |
 | `max_keys` | `2000` | cardinality cap per window |
+
+## Cardinality and delivery limits
+
+The normal aggregation window is capped (default 2,000 keys, maximum 3,995). New dimensions beyond the cap collapse into at most five HTTP status-class buckets under `/__overflow__`, method `OTHER`, without caller IP or consumer. Counts, byte totals and latency histograms are retained; endpoint and geography detail is intentionally lost. Unmatched routes use `/__unmatched__` rather than attacker-controlled URL paths. Delivery remains best effort with bounded memory and short timeouts: network failures may lose a window without blocking the instrumented application.

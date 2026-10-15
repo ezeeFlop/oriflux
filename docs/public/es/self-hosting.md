@@ -107,3 +107,11 @@ Las migraciones de esquema se ejecutan automáticamente al arrancar el servicio
 Valores por defecto: **13 meses de eventos en bruto** (TTL de ClickHouse,
 particiones mensuales) y **5 años de agregados**. Las direcciones IP nunca se
 persisten — se resuelven a geografía en la ingestión y luego se descartan.
+
+## Configuración y actualizaciones de seguridad
+
+El dashboard carga `ORIFLUX_GOOGLE_CLIENT_ID` desde `/api/v1/config`, sin reconstruir el frontend. Define `ORIFLUX_WEB_BASE_URL` con la URL HTTPS pública para las cookies de sesión. Nginx también sirve `/ingest` y `/mcp`. Configura `ORIFLUX_TRUSTED_PROXY_CIDRS` solo con las direcciones reales del proxy; nginx de Compose ya está autorizado. No uses `0.0.0.0/0`.
+
+Tras actualizar, comprueba migraciones PostgreSQL y salud de servicios. Ejecuta `docker compose exec workers python -m oriflux.workers.rollups` para inicializar archivos diarios desde los datos brutos disponibles. Las anotaciones automáticas necesitan claves `ofx_ann_…`. Reproduce el historial de facturación del proveedor para inicializar ingresos/MRR; los datos antiguos no se convierten automáticamente.
+
+Zeus organiza las copias de Sponge Theory. En tu instalación, prepara copias fuera del servidor y restauraciones aisladas. Consulta el [procedimiento](https://github.com/ezeeFlop/oriflux/blob/main/deploy/restore-drill.md).

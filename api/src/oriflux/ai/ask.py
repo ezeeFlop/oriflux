@@ -40,9 +40,7 @@ def registry_vocabulary() -> str:
     events_dims = ", ".join(
         sorted(name for name, spec in DIMENSIONS.items() if "events" in spec.sources)
     )
-    api_dims = ", ".join(
-        sorted(name for name, spec in DIMENSIONS.items() if "api" in spec.sources)
-    )
+    api_dims = ", ".join(sorted(name for name, spec in DIMENSIONS.items() if "api" in spec.sources))
     granularities = ", ".join(GRANULARITY_SQL)
     return (
         f"metrics: {metrics}\n"

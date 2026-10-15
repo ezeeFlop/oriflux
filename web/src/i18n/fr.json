@@ -56,7 +56,8 @@
     "close": "Fermer",
     "scope": {
       "ingest": "Ingestion",
-      "read": "Lecture"
+      "read": "Lecture",
+      "annotate": "Annotations de déploiement"
     },
     "type": {
       "web": "Web",
@@ -121,7 +122,16 @@
     "per": {
       "month": "/ mois",
       "year": "/ an"
-    }
+    },
+    "keyScope": "Périmètre de la clé",
+    "keyProject": "Projet autorisé",
+    "allProjects": "Tous les projets",
+    "expiryDays": "Expiration (jours)",
+    "allowedOperations": "Opérations autorisées",
+    "expires": "Expire le",
+    "lastUsed": "Dernière utilisation",
+    "issueAnnotationKey": "Créer une clé d’annotation",
+    "agentPrivacy": "Les résultats sont transmis au client et au modèle de l’agent connecté. Limitez le projet, les opérations et la durée. Ask consomme le budget IA de l’organisation."
   },
   "footer": {
     "geoAttribution": "Géolocalisation IP par"
@@ -151,11 +161,13 @@
     "visitDaysNote": "Total multi-jours = visites-jours (hash quotidien rotatif)",
     "custom_events": "Événements perso.",
     "custom_event_visitors": "Visiteurs (événements)",
-    "revenue": "Revenu",
+    "revenue": "Revenus encaissés",
     "web_vital_lcp_p75": "LCP (p75)",
     "web_vital_cls_p75": "CLS (p75)",
     "web_vital_inp_p75": "INP (p75)",
-    "web_vital_ttfb_p75": "TTFB (p75)"
+    "web_vital_ttfb_p75": "TTFB (p75)",
+    "mrr": "MRR",
+    "mrr_change": "Variation du MRR"
   },
   "overview": {
     "liveNow": "En direct",
@@ -230,7 +242,8 @@
     "liveGlobe": "Monde en direct",
     "recentAlerts": "Alertes récentes",
     "alertFiring": "En cours",
-    "alertResolved": "Résolue"
+    "alertResolved": "Résolue",
+    "trendPeriod": "Tendance sur la période"
   },
   "common": {
     "loading": "Chargement…",
@@ -240,7 +253,11 @@
     "organization": "Organisation",
     "project": "Projet",
     "back": "Retour",
-    "others": "autres"
+    "others": "autres",
+    "copyFailed": "Copie impossible",
+    "unknown": "Inconnu",
+    "confirmDelete": "Confirmer la suppression ou la révocation ?",
+    "readOnly": "Accès en lecture seule"
   },
   "goals": {
     "title": "Objectifs",
@@ -292,7 +309,8 @@
     "vsExpected": "attendu ~{{expected}}"
   },
   "revenue": {
-    "mrrMovement": "Mouvement MRR (net) :"
+    "mrrMovement": "Mouvement MRR (net) :",
+    "received": "Revenus encaissés"
   },
   "infra": {
     "title": "Infrastructure (Zeus)",
@@ -338,9 +356,17 @@
     "noRules": "Aucune règle d'alerte pour ce projet.",
     "events": "Événements d'alerte",
     "noEvents": "Aucun événement d'alerte.",
-    "diagnosisNote": "Le diagnostic détaillé accompagne chaque notification (Slack/email) au moment du déclenchement.",
+    "diagnosisNote": "Le diagnostic IA, si activé, est préparé après l’alerte et affiché ici sans retarder la notification.",
     "edit": "Modifier la règle",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "email": "Email de notification",
+    "webhook": "Webhook HTTPS",
+    "channelsHint": "Sans destinataire, les alertes sont visibles uniquement dans le tableau de bord.",
+    "deliveryConfigured": "Notifications configurées",
+    "dashboardOnly": "Tableau de bord uniquement",
+    "testChannels": "Tester les canaux",
+    "testSuccess": "Canaux testés",
+    "testFailed": "Échec de livraison : vérifiez la configuration."
   },
   "live": {
     "polling": "repli 10 s",
@@ -378,7 +404,8 @@
       "project": "Déclarez votre premier produit.",
       "source": "D'où viendront les événements ?",
       "integrate": "Collez le snippet — on surveille l'arrivée du premier événement."
-    }
+    },
+    "issueKeyRetry": "L’émission de la clé reste à terminer. Vous pouvez réessayer."
   },
   "projectSettings": {
     "connectors": "Connecteurs revenus",
@@ -454,8 +481,8 @@
       "docsSlug": "oriflux-js"
     },
     "revenue": {
-      "short": "Somme des montants attachés aux événements (ex. valeur d'un achat). Nécessite d'envoyer une valeur avec l'événement.",
-      "docsSlug": "oriflux-js"
+      "short": "Paiements confirmés par les connecteurs, par devise. Les événements d’abonnement ne sont pas des encaissements.",
+      "docsSlug": "api-mcp"
     },
     "web_vital_lcp_p75": {
       "short": "LCP (Largest Contentful Paint) au 75e centile : temps d'affichage du plus gros élément. Sous 2,5 s = bon.",
@@ -562,6 +589,18 @@
     "consumer": {
       "short": "Qui appelle votre API, identifié par la clé d'API utilisée. Permet de voir la consommation par client/application.",
       "docsSlug": "python-sdk"
+    },
+    "currency": {
+      "short": "Code de devise du fournisseur. Les montants de devises différentes ne sont jamais additionnés.",
+      "docsSlug": "api-mcp"
+    },
+    "mrr": {
+      "short": "Revenu mensuel récurrent normalisé des abonnements Stripe actifs connus ; hors encaissements ponctuels, taxes et remises. Nécessite les événements d’abonnement depuis leur création.",
+      "docsSlug": "api-mcp"
+    },
+    "mrr_change": {
+      "short": "Différence entre le MRR à la fin et au début de la période, par devise.",
+      "docsSlug": "api-mcp"
     }
   },
   "dimension": {
@@ -585,7 +624,8 @@
     "endpoint": "Endpoint",
     "method": "Méthode",
     "status_class": "Classe de statut",
-    "consumer": "Consommateur"
+    "consumer": "Consommateur",
+    "currency": "Devise"
   },
   "glossaryUi": {
     "whatIs": "Qu'est-ce que « {{term}} » ?",

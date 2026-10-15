@@ -1,9 +1,9 @@
-"""Dashboard JWTs (ClipHaven pattern: jose, HS256, short-lived access token)."""
+"""Dashboard JWTs (ClipHaven pattern: PyJWT, HS256, short-lived access token)."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from jose import JWTError, jwt
+import jwt
 
 from oriflux.config import Settings
 
@@ -24,7 +24,12 @@ def create_access_token(
 
 def decode_access_token(token: str, settings: Settings) -> uuid.UUID:
     try:
-        claims = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["exp", "iat", "sub"]},
+        )
         return uuid.UUID(claims["sub"])
-    except (JWTError, KeyError, ValueError) as exc:
+    except (jwt.InvalidTokenError, KeyError, ValueError) as exc:
         raise InvalidToken(str(exc)) from exc

@@ -37,10 +37,22 @@ async def seed(factory: async_sessionmaker[AsyncSession]) -> Setup:
         session.add(Project(org_id=other_org.id, slug="foreign", name="Not yours"))
         read = generate_api_key(KeyScope.read)
         ingest = generate_api_key(KeyScope.ingest)
-        session.add(ApiKey(org_id=org.id, scope=KeyScope.read,
-                           key_hash=read.key_hash, key_prefix=read.key_prefix))
-        session.add(ApiKey(org_id=org.id, scope=KeyScope.ingest,
-                           key_hash=ingest.key_hash, key_prefix=ingest.key_prefix))
+        session.add(
+            ApiKey(
+                org_id=org.id,
+                scope=KeyScope.read,
+                key_hash=read.key_hash,
+                key_prefix=read.key_prefix,
+            )
+        )
+        session.add(
+            ApiKey(
+                org_id=org.id,
+                scope=KeyScope.ingest,
+                key_hash=ingest.key_hash,
+                key_prefix=ingest.key_prefix,
+            )
+        )
         await session.commit()
         out.read_key, out.ingest_key = read.plaintext, ingest.plaintext
         out.project_id = str(project.id)
@@ -77,16 +89,12 @@ def auth(key: str) -> dict[str, str]:
 
 
 class TestListProjects:
-    async def test_lists_only_the_keys_org(
-        self, client: httpx.AsyncClient, setup: Setup
-    ) -> None:
+    async def test_lists_only_the_keys_org(self, client: httpx.AsyncClient, setup: Setup) -> None:
         response = await client.get("/api/v1/projects", headers=auth(setup.read_key))
         assert response.status_code == 200
         assert [p["slug"] for p in response.json()] == ["audigeo"]
 
-    async def test_ingest_key_is_rejected(
-        self, client: httpx.AsyncClient, setup: Setup
-    ) -> None:
+    async def test_ingest_key_is_rejected(self, client: httpx.AsyncClient, setup: Setup) -> None:
         response = await client.get("/api/v1/projects", headers=auth(setup.ingest_key))
         assert response.status_code == 403
 
@@ -153,19 +161,24 @@ class TestGeoBreakdown:
 
 
 class TestMcpMount:
-    async def test_the_five_phase_1_tools_are_exposed(self, client: httpx.AsyncClient) -> None:
+    async def test_the_five_phase_1_tools_are_exposed(
+        self, client: httpx.AsyncClient, setup: Setup
+    ) -> None:
         """Parity by construction: query_metrics IS /api/v1/query — the MCP
         tool list must expose exactly the five phase-1 operations."""
         initialize = await client.post(
             "/mcp",
             json={
-                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
                 "params": {
                     "protocolVersion": "2025-03-26",
                     "capabilities": {},
                     "clientInfo": {"name": "test", "version": "0"},
                 },
             },
-            headers={"Accept": "application/json, text/event-stream"},
+            headers={"Accept": "application/json, text/event-stream", **auth(setup.read_key)},
         )
         assert initialize.status_code == 200, initialize.text
+        assert "mcp-session-id" not in initialize.headers

@@ -1,7 +1,7 @@
 /** Shared analytics widgets: stat cards, ranked breakdown tables, panels.
  *  Sober by design: numbers first, one accent, tabular figures. */
 
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { deltaPercent, formatNumber } from "../lib/format";
@@ -43,17 +43,25 @@ export function DocsLink({ slug }: { slug: string }) {
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <button
-      onClick={() => {
-        void navigator.clipboard?.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+      onClick={async () => {
+        setFailed(false);
+        try {
+          if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => setCopied(false), 2000);
+        } catch { setCopied(false); setFailed(true); }
       }}
       aria-label={label}
       className="rounded-md border border-line px-2 py-1 text-xs font-medium text-ink-soft hover:border-flame hover:text-flame"
     >
-      {copied ? t("settings.copied") : t("settings.copy")}
+      {failed ? t("common.copyFailed") : copied ? t("settings.copied") : t("settings.copy")}
     </button>
   );
 }
@@ -71,9 +79,9 @@ export function Panel({
 }) {
   return (
     <section
-      className={`rise rounded-xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgba(30,20,10,0.04)] ${className}`}
+      className={`rise min-w-0 rounded-xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgba(30,20,10,0.04)] ${className}`}
     >
-      <header className="mb-3 flex items-center justify-between gap-2">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-sm font-semibold uppercase tracking-wide text-ink-soft">
           {title}
         </h2>
@@ -156,8 +164,8 @@ export function RankedTable({
               style={{ width: `${width}%` }}
               aria-hidden
             />
-            <span className="relative truncate pr-3 text-sm">{label}</span>
-            <span className="tnum relative ml-auto text-sm font-semibold">
+            <span className="relative min-w-0 truncate pr-3 text-sm">{label}</span>
+            <span className="tnum relative ml-auto shrink-0 text-sm font-semibold">
               {valueFormatter(row.value)}
             </span>
           </>

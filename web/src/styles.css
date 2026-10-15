@@ -76,7 +76,6 @@ body {
 .tnum {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.95em;
 }
 
 /* ranked-row fill bar used by breakdown tables */
@@ -97,4 +96,13 @@ body {
 }
 .rise {
   animation: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Shared resilience: keyboard focus, narrow screens and reduced motion. */
+button, input, select { min-height: 2.25rem; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--color-flame); outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

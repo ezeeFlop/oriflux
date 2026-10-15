@@ -6,13 +6,16 @@ them to country/ASN and the row model has no IP field at all — the address
 cannot survive past the ingest handler by construction.
 """
 
+import math
 from datetime import datetime
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from oriflux.models.enrichment import GeoInfo
+
+UInt64 = Annotated[int, Field(ge=0, le=2**64 - 1)]
 
 
 class ApiMetricEntryIn(BaseModel):
@@ -21,17 +24,35 @@ class ApiMetricEntryIn(BaseModel):
     status_code: int = Field(ge=100, le=599)
     consumer: str = Field(default="", max_length=128)
     ip: str = Field(default="", max_length=64)
-    count: int = Field(ge=1)
-    bytes_in: int = Field(default=0, ge=0)
-    bytes_out: int = Field(default=0, ge=0)
-    latency_ms: dict[str, int] = Field(default_factory=dict)  # bucket → count
+    count: UInt64 = Field(ge=1)
+    bytes_in: UInt64 = 0
+    bytes_out: UInt64 = 0
+    latency_ms: dict[str, UInt64] = Field(default_factory=dict, max_length=64)
     overflow: bool = False
+
+    @field_validator("latency_ms")
+    @classmethod
+    def valid_buckets(cls, value: dict[str, int]) -> dict[str, int]:
+        for bucket in value:
+            ms = float(bucket)
+            if not math.isfinite(ms) or not 0 <= ms <= 3_600_000:
+                raise ValueError(
+                    "latency buckets must be finite milliseconds between 0 and 3600000"
+                )
+        return value
 
 
 class ApiMetricsIn(BaseModel):
-    window_start: datetime
-    overflow_count: int = 0
+    window_start: AwareDatetime
+    overflow_count: UInt64 = 0
     entries: list[ApiMetricEntryIn] = Field(max_length=4000)
+
+    @field_validator("window_start")
+    @classmethod
+    def supported_timestamp(cls, value: datetime) -> datetime:
+        if not 1970 <= value.year <= 2105:
+            raise ValueError("window_start is outside ClickHouse DateTime range")
+        return value
 
 
 class ApiMinuteRow(BaseModel):
@@ -49,18 +70,18 @@ class ApiMinuteRow(BaseModel):
     consumer_id: str
     country: str
     asn: int
-    count: int
-    bytes_in: int
-    bytes_out: int
-    latency_bucket_ms: list[float]
-    latency_counts: list[int]
+    count: UInt64 = Field(ge=1)
+    bytes_in: UInt64
+    bytes_out: UInt64
+    latency_bucket_ms: list[Annotated[float, Field(ge=0, le=3_600_000, allow_inf_nan=False)]]
+    latency_counts: list[UInt64]
 
     @classmethod
     def from_entry(
         cls,
         entry: ApiMetricEntryIn,
         *,
-        window_start: datetime,
+        window_start: AwareDatetime,
         org_id: str,
         project_id: str,
         source_id: str,

@@ -61,8 +61,8 @@ describe("geo choropleth (issue #50)", () => {
 
   it("drills the table to regions when a country is selected in the URL", async () => {
     renderApp("/p/p1/web?country=FR");
-    const panel = await geoPanel();
-    expect(await panel.findByText("Île-de-France")).toBeInTheDocument();
+    await geoPanel();
+    await waitFor(() => expect(screen.getByText("Île-de-France")).toBeInTheDocument());
     await waitFor(() =>
       expect(queries.some((q) => q.dimensions?.[0] === "region")).toBe(true),
     );

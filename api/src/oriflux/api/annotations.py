@@ -23,10 +23,9 @@ from oriflux.db.models import (
     KeyScope,
     Project,
     Role,
-    Source,
     User,
 )
-from oriflux.security.keys import hash_api_key
+from oriflux.security.keys import hash_api_key, key_is_active
 
 router = APIRouter(prefix="/api/v1", tags=["annotations"])
 _bearer = HTTPBearer(auto_error=False)
@@ -67,25 +66,27 @@ async def _authorize_writer(
     project: Project,
     credentials: HTTPAuthorizationCredentials | None,
 ) -> None:
-    """JWT admin on the org, or an ingest key of one of the project's sources."""
+    """JWT admin on the org, or a dedicated project annotation credential."""
     if credentials is not None and credentials.credentials.startswith("ofx_"):
         result = await session.execute(
             select(ApiKey).where(ApiKey.key_hash == hash_api_key(credentials.credentials))
         )
         key = result.scalar_one_or_none()
-        if key is None or key.revoked_at is not None or key.scope != KeyScope.ingest:
+        if not key_is_active(key) or key is None or key.scope != KeyScope.annotate:
             raise HTTPException(status_code=401, detail="invalid or revoked API key")
-        source = await session.get(Source, key.source_id) if key.source_id else None
-        if source is None or source.project_id != project.id:
+        if key.project_id != project.id or key.org_id != project.org_id:
             raise HTTPException(status_code=403, detail="key does not belong to this project")
         return
-    user = await get_current_user(credentials, session, request.app.state.settings)
+    user = await get_current_user(request, credentials, session, request.app.state.settings)
     await require_role(session, user, project.org_id, Role.admin)
 
 
-@router.post("/projects/{project_id}/annotations", status_code=201,
-             operation_id="annotate",
-             summary="Mark a release/campaign/incident on the project timeline")
+@router.post(
+    "/projects/{project_id}/annotations",
+    status_code=201,
+    operation_id="annotate",
+    summary="Mark a release/campaign/incident on the project timeline",
+)
 async def create_annotation(
     project_id: uuid.UUID,
     payload: AnnotationIn,

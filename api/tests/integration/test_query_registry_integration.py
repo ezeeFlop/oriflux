@@ -22,12 +22,20 @@ NOW = datetime.now(tz=UTC)
 
 
 def wide(days_back: int = 30) -> dict[str, Any]:
-    return {"start": (NOW - timedelta(days=days_back)).isoformat(),
-            "end": (NOW + timedelta(days=1)).isoformat()}
+    return {
+        "start": (NOW - timedelta(days=days_back)).isoformat(),
+        "end": (NOW + timedelta(days=1)).isoformat(),
+    }
 
 
 def run(executor: ClickHouseExecutor, org_id: str, **payload: Any) -> list[dict[str, Any]]:
     payload.setdefault("period", wide())
+    if payload["metric"] in {"revenue", "mrr", "mrr_change"} and "currency" not in payload.get(
+        "dimensions", []
+    ):
+        payload.setdefault("filters", []).append(
+            {"dimension": "currency", "op": "eq", "value": "EUR"}
+        )
     request = QueryRequest.model_validate(payload)
     sql, params = build_query(request, org_id=org_id)
     return executor.execute(sql, params)
@@ -51,10 +59,16 @@ class TestRegistryDrift:
     ) -> None:
         for metric_name, metric in METRICS.items():
             for dimension_name, dimension in DIMENSIONS.items():
-                if metric.source not in dimension.sources:
+                if metric.source not in dimension.sources or (
+                    metric_name in {"mrr", "mrr_change"}
+                    and dimension_name not in {"project_id", "currency"}
+                ):
                     continue
                 run(
-                    executor, "drift-org", metric=metric_name, dimensions=[dimension_name],
+                    executor,
+                    "drift-org",
+                    metric=metric_name,
+                    dimensions=[dimension_name],
                     filters=[{"dimension": dimension_name, "op": "eq", "value": "1"}],
                 )
 
@@ -63,18 +77,40 @@ class TestRegistryDrift:
     ) -> None:
         for metric in METRICS:
             for granularity in GRANULARITY_SQL:
+                if metric in {"mrr", "mrr_change"}:
+                    continue  # stock-at-period-end metrics have no time-series granularity
                 run(executor, "drift-org", metric=metric, granularity=granularity)
 
 
 def _row(org: str, ts: datetime, visitor: str, session: str, path: str) -> dict[str, Any]:
     return {
-        "event_id": uuid.uuid4(), "timestamp": ts, "org_id": org, "project_id": "p",
-        "source_type": "web", "event_name": "pageview", "visitor_hash": visitor,
-        "session_id": session, "user_pseudo_id": "", "tenant_id": "", "url_path": path,
-        "referrer": "", "utm_source": "", "utm_medium": "", "utm_campaign": "",
-        "utm_term": "", "utm_content": "", "country": "FR", "region": "", "city": "",
-        "asn": 0, "device": "", "os": "", "browser": "", "locale": "",
-        "traffic_class": "human", "props": "{}",
+        "event_id": uuid.uuid4(),
+        "timestamp": ts,
+        "org_id": org,
+        "project_id": "p",
+        "source_type": "web",
+        "event_name": "pageview",
+        "visitor_hash": visitor,
+        "session_id": session,
+        "user_pseudo_id": "",
+        "tenant_id": "",
+        "url_path": path,
+        "referrer": "",
+        "utm_source": "",
+        "utm_medium": "",
+        "utm_campaign": "",
+        "utm_term": "",
+        "utm_content": "",
+        "country": "FR",
+        "region": "",
+        "city": "",
+        "asn": 0,
+        "device": "",
+        "os": "",
+        "browser": "",
+        "locale": "",
+        "traffic_class": "human",
+        "props": "{}",
     }
 
 
@@ -93,11 +129,14 @@ class TestMetricCorrectness:
         bounce_rate 50 %, avg duration (600+0)/2 = 300 s."""
         org = f"correct-{uuid.uuid4().hex[:8]}"
         t0 = NOW - timedelta(hours=2)
-        _insert(settings, [
-            _row(org, t0, "vis-a", "sess-a", "/one"),
-            _row(org, t0 + timedelta(minutes=10), "vis-a", "sess-a", "/two"),
-            _row(org, t0 + timedelta(minutes=5), "vis-b", "sess-b", "/one"),
-        ])
+        _insert(
+            settings,
+            [
+                _row(org, t0, "vis-a", "sess-a", "/one"),
+                _row(org, t0 + timedelta(minutes=10), "vis-a", "sess-a", "/two"),
+                _row(org, t0 + timedelta(minutes=5), "vis-b", "sess-b", "/one"),
+            ],
+        )
 
         assert run(executor, org, metric="pageviews")[0]["value"] == 3
         assert run(executor, org, metric="visitors")[0]["value"] == 2
@@ -140,8 +179,7 @@ def _seed_perf_dataset(settings: Settings) -> None:
         day_offset = rng.betavariate(1.2, 3.0) * 395  # denser near "now", 13 months back
         ts = NOW - timedelta(days=day_offset, seconds=rng.randint(0, 86_399))
         visitor = f"v-{ts.date()}-{rng.randint(0, 4000)}"
-        row = _row(PERF_ORG, ts, visitor, f"s-{visitor}-{rng.randint(0, 2)}",
-                   rng.choice(pages))
+        row = _row(PERF_ORG, ts, visitor, f"s-{visitor}-{rng.randint(0, 2)}", rng.choice(pages))
         row["country"] = rng.choice(countries)
         row["browser"] = rng.choice(browsers)
         batch.append(row)

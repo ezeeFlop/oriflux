@@ -80,12 +80,8 @@ async def run_detection(
         ]
         for org_id, project_id, slug in projects:
             for metric in WATCHED_METRICS:
-                series = _hourly_series(
-                    executor, str(org_id), str(project_id), metric, now
-                )
-                observed = next(
-                    (value for ts, value in series if ts == window_start), None
-                )
+                series = _hourly_series(executor, str(org_id), str(project_id), metric, now)
+                observed = next((value for ts, value in series if ts == window_start), None)
                 if observed is None:
                     continue
                 history = [(ts, value) for ts, value in series if ts < window_start]
@@ -95,8 +91,12 @@ async def run_detection(
                 explanation = ""
                 if gateway is not None:
                     explanation = await explain_movement(
-                        gateway, executor, org_id=str(org_id), project_id=str(project_id),
-                        metric=metric, window=(window_start, window_start + timedelta(hours=1)),
+                        gateway,
+                        executor,
+                        org_id=str(org_id),
+                        project_id=str(project_id),
+                        metric=metric,
+                        window=(window_start, window_start + timedelta(hours=1)),
                         headline=(
                             f"{metric} {detection.direction} {detection.deviation_pct:+.1f}% "
                             f"({detection.observed} vs expected {detection.expected})"
@@ -123,7 +123,11 @@ async def run_detection(
                 detections += 1
                 logger.info(
                     "anomaly: %s %s %s %+0.1f%% (expected %.1f, observed %.1f)",
-                    slug, metric, detection.direction,
-                    detection.deviation_pct, detection.expected, detection.observed,
+                    slug,
+                    metric,
+                    detection.direction,
+                    detection.deviation_pct,
+                    detection.expected,
+                    detection.observed,
                 )
     return detections

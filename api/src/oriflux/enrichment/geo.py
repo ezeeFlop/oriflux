@@ -64,9 +64,7 @@ class GeoResolver:
             try:
                 response = city_reader.city(ip)
                 country = response.country.iso_code or ""
-                region = (
-                    response.subdivisions[0].name if len(response.subdivisions) else ""
-                ) or ""
+                region = (response.subdivisions[0].name if len(response.subdivisions) else "") or ""
                 city = response.city.name or ""
             except (geoip2.errors.AddressNotFoundError, ValueError):
                 pass

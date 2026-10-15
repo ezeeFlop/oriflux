@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from oriflux.models.events import _EVENT_NAME_RE
 from oriflux.query.models import Period
 from oriflux.query.registry import DIMENSIONS
+from oriflux.security.access import project_scope
 
 _SESSION_MAX_HOURS = 24
 _IDENTIFIED_MAX_HOURS = 30 * 24
@@ -73,7 +74,7 @@ def _step_condition(step: FunnelStep, index: int, params: dict[str, Any]) -> str
     params[name] = step.target
     if step.kind == "event":
         return f"event_name = {{{name}:String}}"
-    return f"startsWith(url_path, {{{name}:String}})"
+    return f"(event_name = 'pageview' AND startsWith(url_path, {{{name}:String}}))"
 
 
 def build_funnel(request: FunnelRequest, *, org_id: str) -> tuple[str, dict[str, Any]]:
@@ -82,9 +83,7 @@ def build_funnel(request: FunnelRequest, *, org_id: str) -> tuple[str, dict[str,
         "start": request.period.start,
         "end": request.period.end,
     }
-    conditions = [
-        _step_condition(step, i, params) for i, step in enumerate(request.steps)
-    ]
+    conditions = [_step_condition(step, i, params) for i, step in enumerate(request.steps)]
     group_key = "session_id" if request.scope == "session" else "user_pseudo_id"
     assert request.window_hours is not None  # defaulted by validation
     window_s = int(request.window_hours) * 3600
@@ -96,6 +95,10 @@ def build_funnel(request: FunnelRequest, *, org_id: str) -> tuple[str, dict[str,
         f"({' OR '.join(conditions)})",
         f"{group_key} != ''",
     ]
+    scoped = project_scope.get()
+    if scoped:
+        params["authorized_project"] = scoped
+        where.append("project_id = {authorized_project:String}")
     if request.project_id is not None:
         params["project_id"] = request.project_id
         where.append("project_id = {project_id:String}")

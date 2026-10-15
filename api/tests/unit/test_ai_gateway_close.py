@@ -27,9 +27,7 @@ async def test_aclose_closes_the_client_it_created() -> None:
 
 async def test_aclose_leaves_an_injected_client_open() -> None:
     injected = httpx.AsyncClient()
-    gw = AiGateway(
-        Settings(spt_models_url="https://models.test"), MagicMock(), client=injected
-    )
+    gw = AiGateway(Settings(spt_models_url="https://models.test"), MagicMock(), client=injected)
 
     await gw.aclose()
 

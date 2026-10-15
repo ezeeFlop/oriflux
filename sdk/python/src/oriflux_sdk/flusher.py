@@ -49,8 +49,9 @@ class CircuitBreaker:
         if self._consecutive_failures >= self._failure_threshold:
             self._open_until = self._clock() + self._cooldown_s
             self._consecutive_failures = 0
-            logger.warning("oriflux ingest unreachable; pausing flushes for %.0fs",
-                           self._cooldown_s)
+            logger.warning(
+                "oriflux ingest unreachable; pausing flushes for %.0fs", self._cooldown_s
+            )
 
 
 def _http_transport(url: str, api_key: str, timeout_s: float) -> Transport:
@@ -82,6 +83,7 @@ class Flusher:
         transport: Transport | None = None,
     ) -> None:
         self._aggregator = aggregator
+        self._window_start = datetime.now(tz=timezone.utc)
         self._interval_s = interval_s
         url = endpoint.rstrip("/") + "/api/v1/api-metrics"
         self._transport: Transport = transport or _http_transport(url, api_key, timeout_s)
@@ -92,9 +94,7 @@ class Flusher:
     def start(self) -> None:
         if self._thread is not None:
             return
-        self._thread = threading.Thread(
-            target=self._run, name="oriflux-sdk-flusher", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="oriflux-sdk-flusher", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:
@@ -103,11 +103,13 @@ class Flusher:
 
     def flush_now(self) -> None:
         try:
+            window_start = self._window_start
+            self._window_start = datetime.now(tz=timezone.utc)
             entries = self._aggregator.drain()
             if not entries or not self._breaker.allow():
                 return  # dropped by design: bounded memory, zero host impact
             payload = {
-                "window_start": datetime.now(tz=timezone.utc).isoformat(),
+                "window_start": window_start.isoformat(),
                 "overflow_count": self._aggregator.last_overflow_count,
                 "entries": entries,
             }

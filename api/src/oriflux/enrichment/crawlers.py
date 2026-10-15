@@ -69,18 +69,20 @@ def classify_traffic(user_agent: str) -> tuple[TrafficClass, str | None]:
 # They only ever REFINE a "human" UA verdict — a rule hit is never overridden.
 # Pure hosting ASNs only: iCloud Private Relay egresses through Cloudflare and
 # Akamai, so CDN ASNs would misclassify millions of legitimate Safari users.
-DATACENTER_ASNS: frozenset[int] = frozenset({
-    16509,   # Amazon AWS
-    14618,   # Amazon AES
-    8075,    # Microsoft Azure
-    396982,  # Google Cloud
-    16276,   # OVH
-    24940,   # Hetzner
-    14061,   # DigitalOcean
-    63949,   # Linode/Akamai Cloud
-    20473,   # Vultr
-    45102,   # Alibaba Cloud
-})
+DATACENTER_ASNS: frozenset[int] = frozenset(
+    {
+        16509,  # Amazon AWS
+        14618,  # Amazon AES
+        8075,  # Microsoft Azure
+        396982,  # Google Cloud
+        16276,  # OVH
+        24940,  # Hetzner
+        14061,  # DigitalOcean
+        63949,  # Linode/Akamai Cloud
+        20473,  # Vultr
+        45102,  # Alibaba Cloud
+    }
+)
 
 CADENCE_LIMIT_PER_MINUTE = 60  # > 1 event/s sustained is not a person browsing
 _MIN_HUMAN_UA_LENGTH = 20

@@ -30,7 +30,7 @@ describe("goals view (rehomed)", () => {
     const user = userEvent.setup();
     renderApp("/p/p1/goals");
     expect(await screen.findByRole("heading", { level: 1, name: "Objectifs" })).toBeInTheDocument();
-    await user.type(screen.getByPlaceholderText("Nom"), "Inscription");
+    await user.type(await screen.findByPlaceholderText("Nom"), "Inscription");
     await user.type(screen.getByPlaceholderText("/pricing"), "/signup");
     await user.click(screen.getByRole("button", { name: "Ajouter" }));
     expect(await screen.findByText("Inscription")).toBeInTheDocument();

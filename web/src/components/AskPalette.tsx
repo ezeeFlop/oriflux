@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 /** Ask Oriflux as a global ⌘K palette (issue #55). Every answer shows its
  *  numbers AND the typed query that produced them — the product constraint
  *  that AI answers always cite their source query. Opens on ⌘K / Ctrl+K,
@@ -25,6 +26,7 @@ export default function AskPalette() {
   const [result, setResult] = useState<AskResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const dialog = useDialog(open, () => setOpen(false));
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -74,11 +76,15 @@ export default function AskPalette() {
       onClick={() => setOpen(false)}
     >
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-label={t("ask.title")}
         onClick={(event) => event.stopPropagation()}
         className="w-full max-w-2xl rounded-lg border border-line bg-surface-raised p-4 shadow-xl"
       >
+        <button className="mb-2 text-sm underline" onClick={() => setOpen(false)}>{t("settings.close")}</button>
         <form onSubmit={submit} className="flex items-center gap-2">
           <input
             ref={inputRef}

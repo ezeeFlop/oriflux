@@ -98,8 +98,6 @@ class TestRetentionEndpoint:
         executed, _ = fake_executor.calls[0]
         assert "user_pseudo_id != ''" in executed
 
-    async def test_retention_requires_read_access(
-        self, api_client: httpx.AsyncClient
-    ) -> None:
+    async def test_retention_requires_read_access(self, api_client: httpx.AsyncClient) -> None:
         response = await api_client.post("/api/v1/retention", json=RETENTION)
         assert response.status_code == 401

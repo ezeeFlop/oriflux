@@ -86,6 +86,47 @@ ORDER BY (org_id, project_id, timestamp_min, entry_id)
 TTL timestamp_min + INTERVAL 13 MONTH
 """
 
+# Accounting state contains only connector-scoped pseudonymous subscription IDs.
+# Latest state must survive raw TTL; historical changes have a five-year TTL.
+_SUBSCRIPTION_COLUMNS = [
+    "event_id",
+    "timestamp",
+    "org_id",
+    "project_id",
+    "currency",
+    "subscription",
+    "value",
+    "terminal",
+]
+_SUBSCRIPTION_SCHEMA = """
+    event_id UUID, timestamp DateTime64(3, 'UTC'),
+    org_id LowCardinality(String), project_id LowCardinality(String),
+    currency LowCardinality(String), subscription String, value Float64, terminal UInt8 DEFAULT 0
+"""
+SUBSCRIPTION_HISTORY_DDL = f"""
+CREATE TABLE IF NOT EXISTS subscription_history ({_SUBSCRIPTION_SCHEMA})
+ENGINE = ReplacingMergeTree
+PARTITION BY toYYYYMM(timestamp)
+ORDER BY (org_id, project_id, timestamp, event_id)
+TTL toDateTime(timestamp) + INTERVAL 5 YEAR
+"""
+SUBSCRIPTION_STATE_DDL = f"""
+CREATE TABLE IF NOT EXISTS subscription_state_v2 ({_SUBSCRIPTION_SCHEMA})
+ENGINE = ReplacingMergeTree(timestamp)
+ORDER BY (org_id, project_id, currency, subscription, value, terminal)
+"""
+DAILY_ROLLUPS_DDL = """
+CREATE TABLE IF NOT EXISTS daily_rollups (
+    day Date, org_id LowCardinality(String), project_id LowCardinality(String),
+    metric LowCardinality(String), currency LowCardinality(String),
+    value Float64, refreshed_at DateTime64(3, 'UTC')
+)
+ENGINE = ReplacingMergeTree(refreshed_at)
+PARTITION BY toYYYYMM(day)
+ORDER BY (org_id, project_id, day, metric, currency)
+TTL day + INTERVAL 5 YEAR
+"""
+
 _COLUMNS = list(EnrichedEvent.model_fields)
 _PROPS_INDEX = _COLUMNS.index("props")  # props is JSON-encoded to a String column
 _API_COLUMNS = list(ApiMinuteRow.model_fields)
@@ -102,6 +143,7 @@ def get_client(settings: Settings) -> Client:
         # the batcher, 2026-08-21): a stuck insert froze the api batcher for
         # two days without a single exception.
         connect_timeout=10,
+        autogenerate_session_id=False,
         send_receive_timeout=settings.clickhouse_timeout_s,
     )
 
@@ -109,6 +151,12 @@ def get_client(settings: Settings) -> Client:
 def ensure_schema(client: Client) -> None:
     client.command(EVENTS_DDL)
     client.command(API_MINUTELY_DDL)
+    client.command(SUBSCRIPTION_HISTORY_DDL)
+    client.command(
+        "ALTER TABLE subscription_history ADD COLUMN IF NOT EXISTS terminal UInt8 DEFAULT 0"
+    )
+    client.command(SUBSCRIPTION_STATE_DDL)
+    client.command(DAILY_ROLLUPS_DDL)
     # Columns added after first ship (idempotent — CREATE IF NOT EXISTS above
     # only covers fresh installs): Web Vitals numeric payload (#23).
     client.command("ALTER TABLE events ADD COLUMN IF NOT EXISTS value Float64")
@@ -184,6 +232,24 @@ class ClickHouseSink:
             row[_PROPS_INDEX] = json.dumps(event.props)
             rows.append(row)
         self._client.insert("events", rows, column_names=_COLUMNS)
+        states = [
+            [
+                event.event_id,
+                event.timestamp,
+                event.org_id,
+                event.project_id,
+                event.props["currency"],
+                event.props["subscription"],
+                event.value,
+                int(bool(event.props.get("terminal", False))),
+            ]
+            for event in events
+            if event.event_name == "mrr_snapshot"
+        ]
+        if states:
+            # ACK only after all three inserts succeed. Retrying is idempotent.
+            self._client.insert("subscription_history", states, column_names=_SUBSCRIPTION_COLUMNS)
+            self._client.insert("subscription_state_v2", states, column_names=_SUBSCRIPTION_COLUMNS)
 
 
 class ApiMinutelySink:
@@ -205,10 +271,19 @@ class ClickHouseExecutor:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
-        return cls(get_client(settings))
+        return cls(shared_job_clickhouse(settings))
 
     def execute(self, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        result = self._client.query(sql, parameters=params)
-        return [
-            dict(zip(result.column_names, row, strict=True)) for row in result.result_rows
-        ]
+        result = self._client.query(
+            sql,
+            parameters=params,
+            settings={
+                "max_execution_time": 20,
+                "max_result_rows": 10_000,
+                "max_result_bytes": 16_000_000,
+                "result_overflow_mode": "throw",
+                "max_memory_usage": 512_000_000,
+                "max_threads": 2,
+            },
+        )
+        return [dict(zip(result.column_names, row, strict=True)) for row in result.result_rows]

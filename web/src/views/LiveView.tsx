@@ -1,3 +1,4 @@
+import { auth } from "../lib/api";
 /** Per-project live view (issue #53): the project's live counter comes from
  *  the org WebSocket channel; active pages/countries are project-scoped
  *  30-minute registry queries on the standard 10 s polling — the WS payload
@@ -27,7 +28,7 @@ export default function LiveView() {
   const [pagesNow, countriesNow, countNow] = useQueries({
     queries: [
       {
-        queryKey: ["live-pages", projectId],
+        queryKey: ["live-pages", auth.orgId, projectId],
         queryFn: () =>
           runQuery({
             metric: "visitors",
@@ -38,7 +39,7 @@ export default function LiveView() {
         refetchInterval: LIVE_POLL_MS,
       },
       {
-        queryKey: ["live-countries", projectId],
+        queryKey: ["live-countries", auth.orgId, projectId],
         queryFn: () =>
           runQuery({
             metric: "visitors",

@@ -5,11 +5,12 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from oriflux.api.deps import get_session, require_read_org
 from oriflux.db.models import AnomalyEvent, Insight, Project
+from oriflux.security.access import project_scope
 
 router = APIRouter(prefix="/api/v1", tags=["anomalies"])
 
@@ -27,8 +28,11 @@ class AnomalyOut(BaseModel):
     explanation: str = ""
 
 
-@router.get("/orgs/{org_id}/insights", operation_id="get_insights",
-            summary="Daily insights feed (numbers + grounded prose)")
+@router.get(
+    "/orgs/{org_id}/insights",
+    operation_id="get_insights",
+    summary="Daily insights feed (numbers + grounded prose)",
+)
 async def list_insights(
     org_id: uuid.UUID,
     limit: int = 20,
@@ -42,6 +46,11 @@ async def list_insights(
             select(Insight, Project.name)
             .join(Project, Insight.project_id == Project.id)
             .where(Insight.org_id == org_id)
+            .where(
+                Insight.project_id == uuid.UUID(project_scope.get())
+                if project_scope.get()
+                else true()
+            )
             .order_by(Insight.created_at.desc())
             .limit(min(limit, 100))
         )
@@ -75,6 +84,11 @@ async def list_anomalies(
             select(AnomalyEvent, Project.name)
             .join(Project, AnomalyEvent.project_id == Project.id)
             .where(AnomalyEvent.org_id == org_id)
+            .where(
+                AnomalyEvent.project_id == uuid.UUID(project_scope.get())
+                if project_scope.get()
+                else true()
+            )
             .order_by(AnomalyEvent.window_start.desc())
             .limit(min(limit, 100))
         )

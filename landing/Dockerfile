@@ -21,14 +21,16 @@ ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL \
 #   docker build -f landing/Dockerfile -t oriflux-landing .
 COPY landing/package.json landing/package-lock.json* ./landing/
 WORKDIR /app/landing
-RUN npm ci || npm install
+RUN npm ci
 
 COPY landing/ /app/landing/
 COPY docs/public /app/docs/public
+ARG BUILD_ID=development
 RUN npm run build
+RUN node -e "require('node:fs').writeFileSync('dist/version.json', JSON.stringify({build_id:process.env.BUILD_ID}))"
 
 # ── Stage 2: serve with nginx ────────────────────────────────────────────────
-FROM nginx:1.27-alpine
+FROM nginx:1.30.6-alpine
 COPY landing/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/landing/dist /usr/share/nginx/html
 EXPOSE 80

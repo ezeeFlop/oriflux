@@ -69,8 +69,12 @@ class TestCustomEvents:
         response = await post_event(
             client,
             seeded,
-            {"type": "event", "name": "signup_completed",
-             "url": "https://audigeo.ai/join", "props": {"plan": "pro"}},
+            {
+                "type": "event",
+                "name": "signup_completed",
+                "url": "https://audigeo.ai/join",
+                "props": {"plan": "pro"},
+            },
         )
         assert response.status_code == 202
         [event] = await buffered_events(redis)
@@ -84,9 +88,7 @@ class TestCustomEvents:
     async def test_track_with_inline_user_id_stamps_user_pseudo_id(
         self, client: httpx.AsyncClient, redis: FakeAsyncRedis, seeded: Seeded
     ) -> None:
-        await post_event(
-            client, seeded, {"type": "event", "name": "upgrade", "user_id": "usr_42"}
-        )
+        await post_event(client, seeded, {"type": "event", "name": "upgrade", "user_id": "usr_42"})
         [event] = await buffered_events(redis)
         assert event.user_pseudo_id == "usr_42"
 
@@ -95,25 +97,19 @@ class TestIdentify:
     async def test_identify_binds_the_session_for_subsequent_events(
         self, client: httpx.AsyncClient, redis: FakeAsyncRedis, seeded: Seeded
     ) -> None:
-        response = await post_event(
-            client, seeded, {"type": "identify", "user_id": "usr_42"}
-        )
+        response = await post_event(client, seeded, {"type": "identify", "user_id": "usr_42"})
         assert response.status_code == 202
         assert response.json() == {"identified": True}
         assert await redis.xlen(EVENTS_STREAM) == 0  # identify emits no event row
 
-        await post_event(
-            client, seeded, {"type": "pageview", "url": "https://audigeo.ai/app"}
-        )
+        await post_event(client, seeded, {"type": "pageview", "url": "https://audigeo.ai/app"})
         [pageview] = await buffered_events(redis)
         assert pageview.user_pseudo_id == "usr_42"
 
     async def test_pii_identify_is_rejected_naming_the_reason(
         self, client: httpx.AsyncClient, redis: FakeAsyncRedis, seeded: Seeded
     ) -> None:
-        response = await post_event(
-            client, seeded, {"type": "identify", "user_id": "jane@corp.io"}
-        )
+        response = await post_event(client, seeded, {"type": "identify", "user_id": "jane@corp.io"})
         assert response.status_code == 422
         assert "email" in response.text
         assert await redis.xlen(EVENTS_STREAM) == 0

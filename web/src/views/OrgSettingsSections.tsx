@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 /** Settings org, second slice (issue #46): members, the member's own digest
  *  subscription, and public share links. Rendered by OrgSettingsView. */
 
@@ -8,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { CopyButton, FIELD, Panel, PRIMARY_BUTTON } from "../components/widgets";
 import {
   addMember,
+  apiFetch,
   createCheckout,
   createPortal,
   formatMoney,
@@ -36,7 +38,7 @@ const CADENCES: DigestPref["cadence"][] = ["weekly", "monthly"];
 const DIGEST_LANGUAGES: DigestPref["language"][] = ["fr", "en", "es"];
 
 export function UsageSection({ orgId }: { orgId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const usage = useQuery({
     queryKey: ["usage", orgId],
     queryFn: () => getUsage(orgId),
@@ -50,8 +52,8 @@ export function UsageSection({ orgId }: { orgId: string }) {
       <div className="flex flex-wrap items-baseline gap-3">
         <span className={CHIP}>{data.plan_name ?? data.plan_slug}</span>
         <span className="tnum text-sm">
-          {data.used.toLocaleString()}
-          {data.monthly_events !== null && ` / ${data.monthly_events.toLocaleString()}`}
+          {data.used.toLocaleString(i18n.language)}
+          {data.monthly_events !== null && ` / ${data.monthly_events.toLocaleString(i18n.language)}`}
         </span>
         <span className="text-xs text-ink-soft">{t("settings.usageEvents")}</span>
         {pct !== null && (
@@ -75,7 +77,7 @@ export function UsageSection({ orgId }: { orgId: string }) {
 }
 
 export function BillingSection({ orgId }: { orgId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [interval, setInterval] = useState<BillingInterval>("month");
   const billing = useQuery({
     queryKey: ["billing", orgId],
@@ -139,7 +141,7 @@ export function BillingSection({ orgId }: { orgId: string }) {
               )}
               <span className="min-w-0 flex-1 text-ink-soft">
                 {plan.monthly_events !== null
-                  ? t("settings.planQuota", { quota: plan.monthly_events.toLocaleString() })
+                  ? t("settings.planQuota", { quota: plan.monthly_events.toLocaleString(i18n.language) })
                   : t("settings.usageUnlimited")}
               </span>
               <button onClick={() => checkout.mutate(plan.slug)} className={PRIMARY_BUTTON}>
@@ -171,6 +173,7 @@ export function MembersSection({ orgId }: { orgId: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
+  const { canManage, me } = useDashboard();
   const [role, setRole] = useState<Role>("viewer");
 
   const members = useQuery({
@@ -186,6 +189,10 @@ export function MembersSection({ orgId }: { orgId: string }) {
     },
   });
 
+  const remove = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/orgs/${orgId}/members/${id}`, { method: "DELETE" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["members", orgId] }),
+  });
   return (
     <Panel title={t("settings.members")}>
       <ul className="divide-y divide-line/60">
@@ -196,10 +203,13 @@ export function MembersSection({ orgId }: { orgId: string }) {
               <span className="truncate text-xs text-ink-soft">{member.name}</span>
             )}
             <span className={CHIP}>{t(`settings.role.${member.role}`)}</span>
+            {canManage && <button disabled={remove.isPending} className="text-down"
+              onClick={() => { if (window.confirm(t("common.confirmDelete") + " " + member.email)) remove.mutate(member.user_id); }}>
+              {t("settings.revoke")}</button>}
           </li>
         ))}
       </ul>
-      <form
+      {canManage && <form
         className="mt-3 flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -220,19 +230,20 @@ export function MembersSection({ orgId }: { orgId: string }) {
           aria-label={t("settings.memberRole")}
           className={FIELD}
         >
-          {ROLES.map((option) => (
+          {ROLES.filter(option => option !== "owner" || me?.orgs.some(org => org.org_id === orgId && org.role === "owner")).map((option) => (
             <option key={option} value={option}>
               {t(`settings.role.${option}`)}
             </option>
           ))}
         </select>
-        <button type="submit" disabled={email.trim() === ""} className={PRIMARY_BUTTON}>
+        <button type="submit" disabled={invite.isPending || email.trim() === ""} className={PRIMARY_BUTTON}>
           {t("settings.invite")}
         </button>
-      </form>
+      </form>}
       {invite.isError && (
         <p className="mt-2 text-xs text-down">{t("settings.inviteFailed")}</p>
       )}
+      {remove.isError && <p role="alert">{t("common.error")}</p>}
     </Panel>
   );
 }
@@ -321,11 +332,15 @@ export function DigestSection({ orgId }: { orgId: string }) {
 /** The full URL is copyable here and never again (the server keeps a hash). */
 function ShareLinkModal({ share, onClose }: { share: MintedShare; onClose: () => void }) {
   const { t } = useTranslation();
+  const dialog = useDialog(true, onClose);
   const url = `${window.location.origin}${share.public_path}`;
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 px-4">
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-label={t("settings.shareModalTitle")}
         className="w-full max-w-lg rounded-lg border border-line bg-surface-raised p-5 shadow-xl"
       >
@@ -404,7 +419,7 @@ export function SharesSection() {
               <span className="text-xs font-semibold text-down">{t("settings.revoked")}</span>
             ) : (
               <button
-                onClick={() => revoke.mutate(share.id)}
+                onClick={() => { if (window.confirm(t("common.confirmDelete"))) revoke.mutate(share.id); }}
                 className="rounded-md border border-line px-2 py-1 text-xs font-medium text-ink-soft hover:border-down hover:text-down"
               >
                 {t("settings.revoke")}

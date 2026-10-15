@@ -29,6 +29,7 @@ async def seed_with_plan(
     monthly_events: int | None,
     plan_slug: str = "test-plan",
     create_plan_row: bool = True,
+    source_type: SourceType = SourceType.web,
 ) -> str:
     """org on a plan with the given quota; returns a valid ingest key."""
     async with factory() as session:
@@ -40,14 +41,17 @@ async def seed_with_plan(
         project = Project(org_id=org.id, slug=f"p-{uuid.uuid4().hex[:6]}", name="P")
         session.add(project)
         await session.flush()
-        source = Source(project_id=project.id, type=SourceType.web, name="site")
+        source = Source(project_id=project.id, type=source_type, name="site")
         session.add(source)
         await session.flush()
         key = generate_api_key(KeyScope.ingest)
         session.add(
             ApiKey(
-                org_id=org.id, source_id=source.id, scope=KeyScope.ingest,
-                key_hash=key.key_hash, key_prefix=key.key_prefix,
+                org_id=org.id,
+                source_id=source.id,
+                scope=KeyScope.ingest,
+                key_hash=key.key_hash,
+                key_prefix=key.key_prefix,
             )
         )
         await session.commit()
@@ -70,15 +74,11 @@ class TestIngestQuotaGate:
         self, redis: FakeAsyncRedis, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
         key = await seed_with_plan(db_sessionmaker, monthly_events=2)
-        async with make_client(
-            redis, db_sessionmaker, ingest_quota_tolerance_pct=50
-        ) as client:
+        async with make_client(redis, db_sessionmaker, ingest_quota_tolerance_pct=50) as client:
             for _ in range(3):  # 2 × 1.5 tolerance → the 3rd still passes
                 ok = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
                 assert ok.status_code == 202, ok.text
-            rejected = await client.post(
-                "/api/v1/events", json=VALID_EVENT, headers=auth(key)
-            )
+            rejected = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
             assert rejected.status_code == 429
             assert rejected.headers["x-oriflux-quota-limit"] == "2"
             assert "quota" in rejected.json()["detail"]
@@ -89,9 +89,7 @@ class TestIngestQuotaGate:
         key = await seed_with_plan(db_sessionmaker, monthly_events=None)
         async with make_client(redis, db_sessionmaker) as client:
             for _ in range(5):
-                response = await client.post(
-                    "/api/v1/events", json=VALID_EVENT, headers=auth(key)
-                )
+                response = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
                 assert response.status_code == 202
             assert "x-oriflux-quota-limit" not in response.headers
 
@@ -103,15 +101,13 @@ class TestIngestQuotaGate:
         )
         async with make_client(redis, db_sessionmaker, ingest_quota_tolerance_pct=0) as client:
             for _ in range(3):
-                response = await client.post(
-                    "/api/v1/events", json=VALID_EVENT, headers=auth(key)
-                )
+                response = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
                 assert response.status_code == 202
 
     async def test_api_metrics_count_by_entries(
         self, redis: FakeAsyncRedis, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
-        key = await seed_with_plan(db_sessionmaker, monthly_events=3)
+        key = await seed_with_plan(db_sessionmaker, monthly_events=3, source_type=SourceType.api)
         payload = {
             "window_start": "2026-07-11T10:00:00Z",
             "entries": [
@@ -151,3 +147,53 @@ class TestQuotaMeter:
 @pytest.fixture
 def redis() -> FakeAsyncRedis:
     return FakeAsyncRedis()
+
+
+async def test_saturated_stream_releases_quota(redis, db_sessionmaker, monkeypatch):
+    from oriflux.ingest import main
+    from oriflux.storage.redis_stream import BufferFull
+
+    key = await seed_with_plan(db_sessionmaker, monthly_events=2)
+    original = main.publish_event
+
+    async def full(*args):
+        raise BufferFull()
+
+    async with make_client(redis, db_sessionmaker, ingest_quota_tolerance_pct=0) as client:
+        monkeypatch.setattr(main, "publish_event", full)
+        for _ in range(3):
+            response = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
+            assert response.status_code == 503
+        monkeypatch.setattr(main, "publish_event", original)
+        response = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
+        assert response.status_code == 202
+        assert response.headers["x-oriflux-quota-used"] == "1"
+
+
+async def test_concurrent_refusals_do_not_consume_quota(redis, db_sessionmaker, monkeypatch):
+    import asyncio
+
+    from oriflux.ingest import main
+    from oriflux.storage.redis_stream import BufferFull
+
+    key = await seed_with_plan(db_sessionmaker, monthly_events=2)
+    original = main.publish_event
+
+    async def full(*args):
+        await asyncio.sleep(0.05)
+        raise BufferFull()
+
+    async with make_client(redis, db_sessionmaker, ingest_quota_tolerance_pct=0) as client:
+        monkeypatch.setattr(main, "publish_event", full)
+        for _ in range(2):
+            responses = await asyncio.gather(
+                *[
+                    client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
+                    for _ in range(3)
+                ]
+            )
+            assert sorted(r.status_code for r in responses) == [429, 503, 503]
+        monkeypatch.setattr(main, "publish_event", original)
+        response = await client.post("/api/v1/events", json=VALID_EVENT, headers=auth(key))
+        assert response.status_code == 202
+        assert response.headers["x-oriflux-quota-used"] == "1"

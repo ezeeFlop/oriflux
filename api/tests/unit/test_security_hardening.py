@@ -13,6 +13,39 @@ from tests.unit.test_auth_and_admin import create_org_chain
 from tests.unit.test_ingest_auth import VALID_EVENT, Seeded, auth, make_client, seed
 
 
+async def test_dashboard_budget_is_separate_and_bootstrap_remains_reachable():
+    from fastapi import FastAPI
+
+    from oriflux.config import Settings
+    from oriflux.security.http import RequestGuards
+
+    app = FastAPI()
+    settings = Settings(query_rate_limit_per_key=1, dashboard_rate_limit_per_session=3)
+    app.state.settings = settings
+    app.state.redis = FakeAsyncRedis()
+    app.add_middleware(RequestGuards, settings=settings, analytics=True)
+
+    @app.get("/data")
+    @app.get("/api/v1/config")
+    @app.post("/api/v1/auth/logout")
+    async def endpoint():
+        return {"ok": True}
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as c:
+        # A browser renders many widgets; agent Bearer keys retain their tighter cap.
+        c.cookies.set("oriflux_session", "browser-test-session")
+        for _ in range(3):
+            assert (await c.get("/data")).status_code == 200
+        assert (await c.get("/data")).status_code == 429
+        assert (await c.get("/api/v1/config")).status_code == 200
+        assert (await c.post("/api/v1/auth/logout")).status_code == 200
+        assert (await c.get("/data", headers=auth("ofx_read_test"))).status_code == 200
+        assert (await c.get("/data", headers=auth("ofx_read_test"))).status_code == 429
+        # Neither exemption removes the shared unauthenticated flood protection.
+        settings.query_rate_limit_per_ip = 1
+        assert (await c.get("/api/v1/config")).status_code == 429
+
+
 class TestUnauthenticatedFloodIsMetered:
     async def test_random_key_requests_hit_the_per_ip_limit(
         self, db_sessionmaker: async_sessionmaker[AsyncSession]
@@ -106,8 +139,10 @@ class TestKeyRevocationEndpoint:
             )
         ).json()
 
-        query = {"metric": "pageviews", "period": {
-            "start": "2026-07-01T00:00:00Z", "end": "2026-08-01T00:00:00Z"}}
+        query = {
+            "metric": "pageviews",
+            "period": {"start": "2026-07-01T00:00:00Z", "end": "2026-08-01T00:00:00Z"},
+        }
         before = await api_client.post(
             "/api/v1/query", json=query, headers={"Authorization": f"Bearer {issued['key']}"}
         )
@@ -125,9 +160,7 @@ class TestKeyRevocationEndpoint:
         owner = await login(api_client, "alice")
         org_id, _, _ = await create_org_chain(api_client, owner)
         issued = (
-            await api_client.post(
-                f"/api/v1/orgs/{org_id}/keys", json={"name": "x"}, headers=owner
-            )
+            await api_client.post(f"/api/v1/orgs/{org_id}/keys", json={"name": "x"}, headers=owner)
         ).json()
         await api_client.post(
             f"/api/v1/orgs/{org_id}/members",
@@ -140,9 +173,7 @@ class TestKeyRevocationEndpoint:
 
 
 class TestGoogleEmailVerification:
-    def _verifier_with_claims(
-        self, monkeypatch: pytest.MonkeyPatch, claims: dict[str, Any]
-    ) -> Any:
+    def _verifier_with_claims(self, monkeypatch: pytest.MonkeyPatch, claims: dict[str, Any]) -> Any:
         from google.oauth2 import id_token
 
         monkeypatch.setattr(id_token, "verify_oauth2_token", lambda *a, **k: claims)

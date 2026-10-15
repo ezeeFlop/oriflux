@@ -173,9 +173,7 @@ class TestAdminListing:
         # the plaintext and the hash must never appear in a listing
         assert "key" not in ingest_row and "key_hash" not in ingest_row
 
-        revoked = await api_client.delete(
-            f"/api/v1/keys/{read.json()['id']}", headers=owner
-        )
+        revoked = await api_client.delete(f"/api/v1/keys/{read.json()['id']}", headers=owner)
         assert revoked.status_code == 204
         relisted = await api_client.get(f"/api/v1/orgs/{org_id}/keys", headers=owner)
         assert {k["id"]: k["revoked"] for k in relisted.json()}[read.json()["id"]] is True
@@ -298,9 +296,7 @@ class TestUsage:
         assert body["used"] == 250
         assert body["pct"] == 25.0
 
-    async def test_usage_on_unlimited_plan_has_no_pct(
-        self, api_client: httpx.AsyncClient
-    ) -> None:
+    async def test_usage_on_unlimited_plan_has_no_pct(self, api_client: httpx.AsyncClient) -> None:
         owner = await login(api_client, "alice")
         org_id, _, _ = await create_org_chain(api_client, owner)
         usage = await api_client.get(f"/api/v1/orgs/{org_id}/usage", headers=owner)

@@ -3,7 +3,7 @@
 import asyncio
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +42,7 @@ class MeOut(BaseModel):
 async def login_google(
     payload: GoogleLoginIn,
     request: Request,
+    response: Response,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings_dep),
 ) -> TokenOut:
@@ -65,7 +66,17 @@ async def login_google(
         user.google_sub = identity.sub
         await session.commit()
 
-    return TokenOut(access_token=create_access_token(user.id, settings))
+    token = create_access_token(user.id, settings)
+    response.set_cookie(
+        "oriflux_session",
+        token,
+        httponly=True,
+        samesite="strict",
+        secure=settings.web_base_url.startswith("https://"),
+        max_age=settings.jwt_expire_minutes * 60,
+        path="/",
+    )
+    return TokenOut(access_token=token)
 
 
 @router.get("/me")
@@ -84,3 +95,30 @@ async def me(
         name=user.name,
         orgs=[OrgMembershipOut(org_id=str(m.org_id), role=m.role.value) for m in memberships],
     )
+
+
+@router.get("/config")
+async def public_config(settings: Settings = Depends(get_settings_dep)) -> dict[str, str]:
+    return {
+        "google_client_id": settings.google_client_id,
+        "ingest_path": "/ingest",
+        "mcp_path": "/mcp",
+    }
+
+
+@router.post("/auth/logout", status_code=204)
+async def logout(
+    request: Request, response: Response, user: User = Depends(get_current_user)
+) -> None:
+    from oriflux.security.keys import hash_api_key
+
+    token = request.headers.get("authorization", "").removeprefix("Bearer ") or (
+        request.cookies.get("oriflux_session", "")
+    )
+    if token:
+        await request.app.state.redis.setex(
+            "oriflux:revoked:" + hash_api_key(token),
+            request.app.state.settings.jwt_expire_minutes * 60,
+            "1",
+        )
+    response.delete_cookie("oriflux_session", path="/")

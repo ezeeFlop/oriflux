@@ -106,11 +106,11 @@ class OrifluxMiddleware:
                 text = str(value)
                 segments = [f"{{{name}}}" if seg == text else seg for seg in segments]
             path = "/".join(segments)
+        if not scope.get("route") and not params:
+            return "/__unmatched__"
         return path[:200]
 
-    def _record(
-        self, scope: Scope, status_code: int, elapsed_s: float, bytes_out: int
-    ) -> None:
+    def _record(self, scope: Scope, status_code: int, elapsed_s: float, bytes_out: int) -> None:
         endpoint = self._endpoint_template(scope)
         try:
             bytes_in = int(_header(scope, b"content-length") or 0)

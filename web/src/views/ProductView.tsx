@@ -1,3 +1,4 @@
+import { useDebounced } from "../lib/useDebounced";
 /** Funnels & retention view (issue #49): rehomed from the old WebView.
  *  The privacy constraints stay on-screen — multi-day funnels and retention
  *  are identified-users-only by design (PRD §5.2). */
@@ -21,10 +22,11 @@ function FunnelPanel({ projectId }: { projectId: string }) {
   ]);
   const [scope, setScope] = useState<"session" | "identified">("session");
 
-  const ready = steps.length >= 2 && steps.every((s) => s.target.trim().length > 0);
+  const settledSteps = useDebounced(steps);
+  const ready = settledSteps.length >= 2 && settledSteps.every((s) => s.target.trim().length > 0);
   const funnel = useQuery({
-    queryKey: ["funnel", projectId, steps, scope, period],
-    queryFn: () => runFunnel({ steps, scope, project_id: projectId, period }),
+    queryKey: ["funnel", projectId, settledSteps, scope, period],
+    queryFn: () => runFunnel({ steps: settledSteps, scope, project_id: projectId, period }),
     enabled: ready,
   });
 
@@ -39,7 +41,7 @@ function FunnelPanel({ projectId }: { projectId: string }) {
       title={t("funnel.title")}
       className="md:col-span-2"
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="rounded bg-flame-soft px-1.5 py-0.5 text-[10px] uppercase text-flame">
             {t(`funnel.${scope}`)}
           </span>
@@ -55,11 +57,14 @@ function FunnelPanel({ projectId }: { projectId: string }) {
         </div>
       }
     >
+      {funnel.isError && <p role="alert">{t("common.error")}</p>}
+      {funnel.isFetching && <p role="status">{t("common.loading")}</p>}
       <div className="space-y-1.5">
         {steps.map((step, index) => (
-          <div key={index} className="flex items-center gap-2">
+          <div key={index} className="flex flex-wrap items-center gap-2">
             <span className="w-4 text-xs tabular-nums text-ink-soft">{index + 1}.</span>
             <select
+              aria-label={`${t("funnel.title")} ${index + 1}: ${t("goals.event")}`}
               value={step.kind}
               onChange={(e) => setStep(index, { kind: e.target.value as "event" | "page" })}
               className="rounded-md border border-line bg-surface px-2 py-1 text-xs"
@@ -68,10 +73,11 @@ function FunnelPanel({ projectId }: { projectId: string }) {
               <option value="event">{t("goals.event")}</option>
             </select>
             <input
+              aria-label={`${t("funnel.title")} ${index + 1}: ${t("goals.page")}`}
               value={step.target}
               onChange={(e) => setStep(index, { target: e.target.value })}
               placeholder={step.kind === "page" ? "/pricing" : "signup_completed"}
-              className="w-48 rounded-md border border-line bg-surface px-2 py-1 text-xs font-mono"
+              className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs font-mono"
             />
             {funnel.data?.steps[index] && (
               <div className="flex flex-1 items-center gap-2">
@@ -126,11 +132,12 @@ function RetentionPanel({ projectId }: { projectId: string }) {
   const [activation, setActivation] = useState("signup_completed");
   const [granularity, setGranularity] = useState<"week" | "month">("week");
 
-  const valid = /^[a-z][a-z0-9_]{0,63}$/.test(activation);
+  const settledActivation = useDebounced(activation);
+  const valid = /^[a-z][a-z0-9_]{0,63}$/.test(settledActivation);
   const retention = useQuery({
-    queryKey: ["retention", projectId, activation, granularity, period],
+    queryKey: ["retention", projectId, settledActivation, granularity, period],
     queryFn: () =>
-      runRetention({ activation_event: activation, granularity, project_id: projectId, period }),
+      runRetention({ activation_event: settledActivation, granularity, project_id: projectId, period }),
     enabled: valid,
   });
 
@@ -148,7 +155,7 @@ function RetentionPanel({ projectId }: { projectId: string }) {
       title={t("retention.title")}
       className="md:col-span-2"
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             value={activation}
             onChange={(e) => setActivation(e.target.value)}
@@ -156,6 +163,7 @@ function RetentionPanel({ projectId }: { projectId: string }) {
             className="w-44 rounded-md border border-line bg-surface px-2 py-1 text-xs font-mono"
           />
           <select
+            aria-label={t("retention.title")}
             value={granularity}
             onChange={(e) => setGranularity(e.target.value as "week" | "month")}
             className="rounded-md border border-line bg-surface px-2 py-1 text-xs"
@@ -166,7 +174,7 @@ function RetentionPanel({ projectId }: { projectId: string }) {
         </div>
       }
     >
-      {cohorts.size > 0 ? (
+      {retention.isError ? <p role="alert">{t("common.error")}</p> : retention.isFetching ? <p role="status">{t("common.loading")}</p> : cohorts.size > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>

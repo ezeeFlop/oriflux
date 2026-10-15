@@ -1,6 +1,6 @@
 [project]
 name = "oriflux-sdk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Oriflux API analytics — zero-dependency ASGI middleware with client-side 60 s aggregation"
 readme = "README.md"
 license = "MIT"
@@ -17,7 +17,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://sponge-theory.ai"
+Homepage = "https://oriflux.sponge-theory.dev"
+Repository = "https://github.com/ezeeFlop/oriflux"
+Documentation = "https://oriflux.sponge-theory.dev/docs/python-sdk"
 
 [dependency-groups]
 dev = [

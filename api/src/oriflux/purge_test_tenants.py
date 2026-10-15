@@ -23,6 +23,7 @@ TEST_SLUG_PATTERN = "it-%"
 # (digest_sends hangs off digest_subscriptions and is handled separately;
 # stripe_events has no org linkage at all)
 _ORG_TABLES = [
+    "audit_events",
     "ai_usage",
     "alert_events",
     "alert_rules",
@@ -84,7 +85,13 @@ async def purge() -> None:
     await engine.dispose()
 
     client = get_client(settings)
-    for table in ("events", "api_minutely"):
+    for table in (
+        "events",
+        "api_minutely",
+        "daily_rollups",
+        "subscription_history",
+        "subscription_state_v2",
+    ):
         client.command(
             f"ALTER TABLE {table} DELETE WHERE org_id IN %(ids)s",
             parameters={"ids": org_ids},

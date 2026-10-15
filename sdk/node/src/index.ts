@@ -80,7 +80,7 @@ export function orifluxMiddleware(options: OrifluxOptions) {
         const latencyMs = Number(process.hrtime.bigint() - started) / 1e6;
         const route = req.route?.path
           ? `${req.baseUrl ?? ""}${req.route.path}`
-          : req.path;
+          : "/__unmatched__";
         aggregator.record({
           endpoint: route,
           method: req.method,

@@ -25,21 +25,30 @@ class QueryExecutor(Protocol):
     def execute(self, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]: ...
 
 
-def _scalar(executor: QueryExecutor, metric: str, org_id: str, project_id: str,
-            start: datetime, end: datetime) -> float:
-    request = QueryRequest.model_validate({
-        "metric": metric,
-        "filters": [{"dimension": "project_id", "op": "eq", "value": project_id}],
-        "period": {"start": start, "end": end},
-    })
+def _scalar(
+    executor: QueryExecutor,
+    metric: str,
+    org_id: str,
+    project_id: str,
+    start: datetime,
+    end: datetime,
+) -> float:
+    request = QueryRequest.model_validate(
+        {
+            "metric": metric,
+            "filters": [{"dimension": "project_id", "op": "eq", "value": project_id}],
+            "period": {"start": start, "end": end},
+        }
+    )
     sql, params = build_query(request, org_id=org_id)
     rows = executor.execute(sql, params)
     value = rows[0].get("value") if rows else 0
     return float(value or 0)
 
 
-def _project_numbers(executor: QueryExecutor, org_id: str, project_id: str, name: str,
-                     start: datetime, end: datetime) -> dict[str, object]:
+def _project_numbers(
+    executor: QueryExecutor, org_id: str, project_id: str, name: str, start: datetime, end: datetime
+) -> dict[str, object]:
     span = end - start
     prev_start, prev_end = start - span, start
     return {
@@ -122,12 +131,15 @@ async def run_digests(
                         str(org_id),
                         feature="digest",
                         messages=[
-                            {"role": "system", "content": (
-                                f"Write a 2-3 sentence digest opening in language "
-                                f"'{language}': synthesis, highlights, one "
-                                "recommendation. Cite ONLY these numbers; never "
-                                "invent a figure."
-                            )},
+                            {
+                                "role": "system",
+                                "content": (
+                                    f"Write a 2-3 sentence digest opening in language "
+                                    f"'{language}': synthesis, highlights, one "
+                                    "recommendation. Cite ONLY these numbers; never "
+                                    "invent a figure."
+                                ),
+                            },
                             {"role": "user", "content": str(numbers)},
                         ],
                     )

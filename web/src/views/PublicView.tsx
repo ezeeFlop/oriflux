@@ -42,23 +42,25 @@ function Flame() {
 }
 
 export default function PublicView() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { token = "" } = useParams();
-  const period = PERIOD();
 
   const visitors = useQuery({
     queryKey: ["pub-visitors", token],
-    queryFn: () => publicQuery(token, { metric: "visitors", period }),
+    queryFn: () => publicQuery(token, { metric: "visitors", period: PERIOD() }),
     retry: false,
+    refetchInterval: 60_000,
   });
   const pages = useQuery({
+    refetchInterval: 60_000,
     queryKey: ["pub-pages", token],
-    queryFn: () => publicQuery(token, { metric: "pageviews", dimensions: ["page"], period }),
+    queryFn: () => publicQuery(token, { metric: "pageviews", dimensions: ["page"], period: PERIOD() }),
   });
   const countries = useQuery({
+    refetchInterval: 60_000,
     queryKey: ["pub-countries", token],
     queryFn: () =>
-      publicQuery(token, { metric: "visitors", dimensions: ["country"], period }),
+      publicQuery(token, { metric: "visitors", dimensions: ["country"], period: PERIOD() }),
   });
 
   if (visitors.isError) {
@@ -89,7 +91,7 @@ export default function PublicView() {
         </header>
         <div className="rounded-lg border border-line bg-surface p-4">
           <div className="tnum font-display text-3xl font-bold">
-            {formatNumber(visitors.data?.[0]?.value ?? 0)}
+            {visitors.isPending ? "…" : formatNumber(visitors.data?.[0]?.value ?? 0)}
           </div>
           <div className="text-xs text-ink-soft">{t("metric.visitors")}</div>
         </div>
@@ -103,13 +105,16 @@ export default function PublicView() {
         </Panel>
         <div className="grid gap-4 md:grid-cols-2">
           <Panel title={t("web.topPages")}>
-            <RankedTable rows={pages.data} dimension="page" />
+            {pages.isError ? <p role="alert">{t("common.error")}</p> : <RankedTable rows={pages.data} dimension="page" />}
           </Panel>
           <Panel title={t("web.country")}>
-            <RankedTable rows={countries.data} dimension="country" />
+            {countries.isError ? <p role="alert">{t("common.error")}</p> : <RankedTable rows={countries.data} dimension="country" labelFor={(code) => {
+              if (!/^[A-Z]{2}$/.test(code)) return t("common.unknown");
+              return new Intl.DisplayNames([i18n.language], { type: "region" }).of(code) ?? code;
+            }} />}
           </Panel>
         </div>
-        <p className="text-center text-[11px] text-ink-soft">{t("public.poweredBy")}</p>
+        <p className="text-center text-[11px] text-ink-soft"><a href="/login" className="underline">{t("public.poweredBy")}</a></p>
       </div>
     </div>
   );

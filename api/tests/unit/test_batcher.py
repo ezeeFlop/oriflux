@@ -20,7 +20,9 @@ from oriflux.workers.batcher import Batcher
 def make_event() -> EnrichedEvent:
     wire = PageviewIn.model_validate({"type": "pageview", "url": "https://a.io/"})
     return EnrichedEvent.from_pageview(
-        wire, org_id="org-dev", project_id="proj-dev",
+        wire,
+        org_id="org-dev",
+        project_id="proj-dev",
         timestamp=datetime(2026, 7, 10, 12, 0, tzinfo=UTC),
     )
 
@@ -147,6 +149,55 @@ class TestOrphanedPendingEntries:
         names = {c["name"] for c in await redis.xinfo_consumers(EVENTS_STREAM, "batcher")}
         assert b"old-host" not in names
         assert b"new-host" in names
+
+
+async def test_upgrade_prunes_only_committed_history_and_preserves_pending_and_new(redis):
+    events = [make_event() for _ in range(4)]
+    for event in events:
+        await publish_event(redis, event)
+    await redis.xgroup_create(EVENTS_STREAM, "batcher", id="0")
+    delivered = await redis.xreadgroup("batcher", "old", {EVENTS_STREAM: ">"}, count=3)
+    ids = [row[0] for row in delivered[0][1]]
+    await redis.xack(EVENTS_STREAM, "batcher", *ids[:2])  # old version retained these
+    with pytest.raises(ConnectionError):
+        await Batcher(redis, FailingSink(), consumer="new", claim_idle_ms=0).run_once()
+    remaining = await redis.xrange(EVENTS_STREAM)
+    assert len(remaining) == 2
+    assert remaining[0][0] == ids[2]
+    assert await pending_count(redis) == 1
+    sink = RecordingSink()
+    batcher = Batcher(redis, sink, consumer="new")
+    assert await batcher.run_once() == 1
+    assert await batcher.run_once() == 1
+    assert [e.event_id for batch in sink.batches for e in batch] == [
+        events[2].event_id,
+        events[3].event_id,
+    ]
+
+
+async def test_upgrade_pruning_refuses_streams_with_another_delivery_group(redis):
+    for _ in range(3):
+        await publish_event(redis, make_event())
+    await redis.xgroup_create(EVENTS_STREAM, "batcher", id="$")
+    await redis.xgroup_create(EVENTS_STREAM, "other", id="0")
+    batcher = Batcher(redis, RecordingSink(), consumer="new")
+    await batcher._prune_committed_history()
+    assert await redis.xlen(EVENTS_STREAM) == 3
+
+
+async def test_upgrade_releases_capacity_occupied_by_acknowledged_history(redis):
+    from oriflux.storage.redis_stream import BufferFull, _publish
+
+    for _ in range(3):
+        await _publish(redis, EVENTS_STREAM, [make_event().model_dump_json()], 3)
+    await redis.xgroup_create(EVENTS_STREAM, "batcher", id="0")
+    delivered = await redis.xreadgroup("batcher", "old", {EVENTS_STREAM: ">"}, count=3)
+    await redis.xack(EVENTS_STREAM, "batcher", *[row[0] for row in delivered[0][1]])
+    with pytest.raises(BufferFull):
+        await _publish(redis, EVENTS_STREAM, [make_event().model_dump_json()], 3)
+    assert await Batcher(redis, RecordingSink(), consumer="new").run_once() == 0
+    assert await redis.xlen(EVENTS_STREAM) == 1  # conservative retained boundary
+    await _publish(redis, EVENTS_STREAM, [make_event().model_dump_json()], 3)
 
 
 class TestLiveness:

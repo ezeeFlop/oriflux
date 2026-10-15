@@ -56,9 +56,7 @@ class TestRuleCrud:
         )
         viewer = await login(api_client, "bob")
 
-        readable = await api_client.get(
-            f"/api/v1/orgs/{org_id}/alert-rules", headers=viewer
-        )
+        readable = await api_client.get(f"/api/v1/orgs/{org_id}/alert-rules", headers=viewer)
         assert readable.status_code == 200
         assert len(readable.json()) == 1
 

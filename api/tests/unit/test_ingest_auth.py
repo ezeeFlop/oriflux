@@ -33,7 +33,9 @@ class Seeded:
     revoked_key: str
 
 
-async def seed(factory: async_sessionmaker[AsyncSession]) -> Seeded:
+async def seed(
+    factory: async_sessionmaker[AsyncSession], *, source_type: SourceType = SourceType.web
+) -> Seeded:
     out = Seeded()
     async with factory() as session:
         org = Organization(slug="spt", name="Sponge Theory")
@@ -42,7 +44,7 @@ async def seed(factory: async_sessionmaker[AsyncSession]) -> Seeded:
         project = Project(org_id=org.id, slug="audigeo", name="AudiGEO")
         session.add(project)
         await session.flush()
-        source = Source(project_id=project.id, type=SourceType.web, name="site")
+        source = Source(project_id=project.id, type=source_type, name="site")
         session.add(source)
         await session.flush()
 
@@ -51,27 +53,37 @@ async def seed(factory: async_sessionmaker[AsyncSession]) -> Seeded:
         revoked = generate_api_key(KeyScope.ingest)
         session.add(
             ApiKey(
-                org_id=org.id, source_id=source.id, scope=KeyScope.ingest,
-                key_hash=ingest.key_hash, key_prefix=ingest.key_prefix,
+                org_id=org.id,
+                source_id=source.id,
+                scope=KeyScope.ingest,
+                key_hash=ingest.key_hash,
+                key_prefix=ingest.key_prefix,
             )
         )
         session.add(
             ApiKey(
-                org_id=org.id, scope=KeyScope.read,
-                key_hash=read.key_hash, key_prefix=read.key_prefix,
+                org_id=org.id,
+                scope=KeyScope.read,
+                key_hash=read.key_hash,
+                key_prefix=read.key_prefix,
             )
         )
         session.add(
             ApiKey(
-                org_id=org.id, source_id=source.id, scope=KeyScope.ingest,
-                key_hash=revoked.key_hash, key_prefix=revoked.key_prefix,
+                org_id=org.id,
+                source_id=source.id,
+                scope=KeyScope.ingest,
+                key_hash=revoked.key_hash,
+                key_prefix=revoked.key_prefix,
                 revoked_at=datetime.now(tz=UTC),
             )
         )
         await session.commit()
         out.org_id, out.project_id, out.source_id = org.id, project.id, source.id
         out.ingest_key, out.read_key, out.revoked_key = (
-            ingest.plaintext, read.plaintext, revoked.plaintext,
+            ingest.plaintext,
+            read.plaintext,
+            revoked.plaintext,
         )
     return out
 

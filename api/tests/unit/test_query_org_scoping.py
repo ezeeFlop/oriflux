@@ -35,14 +35,18 @@ async def seed_two_orgs(
             ingest = generate_api_key(KeyScope.ingest)
             session.add(
                 ApiKey(
-                    org_id=org.id, scope=KeyScope.read,
-                    key_hash=read.key_hash, key_prefix=read.key_prefix,
+                    org_id=org.id,
+                    scope=KeyScope.read,
+                    key_hash=read.key_hash,
+                    key_prefix=read.key_prefix,
                 )
             )
             session.add(
                 ApiKey(
-                    org_id=org.id, scope=KeyScope.ingest,
-                    key_hash=ingest.key_hash, key_prefix=ingest.key_prefix,
+                    org_id=org.id,
+                    scope=KeyScope.ingest,
+                    key_hash=ingest.key_hash,
+                    key_prefix=ingest.key_prefix,
                 )
             )
             orgs.append(
@@ -83,9 +87,7 @@ class TestQueryAuth:
         self, client: httpx.AsyncClient, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
         org_a, _ = await seed_two_orgs(db_sessionmaker)
-        response = await client.post(
-            "/api/v1/query", json=VALID, headers=auth(org_a["ingest_key"])
-        )
+        response = await client.post("/api/v1/query", json=VALID, headers=auth(org_a["ingest_key"]))
         assert response.status_code == 403
 
 
@@ -99,9 +101,7 @@ class TestOrgScoping:
         org_a, org_b = await seed_two_orgs(db_sessionmaker)
 
         for org in (org_a, org_b):
-            response = await client.post(
-                "/api/v1/query", json=VALID, headers=auth(org["read_key"])
-            )
+            response = await client.post("/api/v1/query", json=VALID, headers=auth(org["read_key"]))
             assert response.status_code == 200
             _, params = fake_executor.calls[-1]
             assert params["org_id"] == org["org_id"]

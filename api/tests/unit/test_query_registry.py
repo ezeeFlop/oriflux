@@ -79,9 +79,7 @@ class TestCustomEventsRegistry:
     """§5.2 / issue #17: custom events queryable through the registry only."""
 
     def test_custom_events_by_event_name(self) -> None:
-        sql, _ = build_query(
-            q(metric="custom_events", dimensions=["event_name"]), org_id="org-dev"
-        )
+        sql, _ = build_query(q(metric="custom_events", dimensions=["event_name"]), org_id="org-dev")
         assert "event_name != 'pageview'" in sql
         assert "GROUP BY event_name" in sql
 

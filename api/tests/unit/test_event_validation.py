@@ -67,8 +67,12 @@ class TestCustomEventWireContract:
 
     def test_valid_custom_event_is_accepted(self) -> None:
         event = CustomEventIn.model_validate(
-            {"type": "event", "name": "signup_completed", "url": "https://a.io/join",
-             "props": {"plan": "pro"}}
+            {
+                "type": "event",
+                "name": "signup_completed",
+                "url": "https://a.io/join",
+                "props": {"plan": "pro"},
+            }
         )
         assert event.name == "signup_completed"
         assert event.url_path == "/join"

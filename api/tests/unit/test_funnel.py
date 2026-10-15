@@ -36,11 +36,9 @@ class TestFunnelValidation:
 
     def test_step_targets_follow_goal_rules(self) -> None:
         with pytest.raises(ValidationError):
-            f(steps=[{"kind": "event", "target": "Not A Slug"},
-                     {"kind": "page", "target": "/ok"}])
+            f(steps=[{"kind": "event", "target": "Not A Slug"}, {"kind": "page", "target": "/ok"}])
         with pytest.raises(ValidationError):
-            f(steps=[{"kind": "page", "target": "no-slash"},
-                     {"kind": "page", "target": "/ok"}])
+            f(steps=[{"kind": "page", "target": "no-slash"}, {"kind": "page", "target": "/ok"}])
 
     def test_session_scope_caps_the_window_at_a_day(self) -> None:
         assert f(window_hours=6).window_hours == 6

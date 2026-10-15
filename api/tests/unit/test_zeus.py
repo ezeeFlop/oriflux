@@ -17,7 +17,9 @@ BASE = "https://zeus.example"
 def make_client(handler) -> ZeusClient:  # type: ignore[no-untyped-def]
     transport = httpx.MockTransport(handler)
     return ZeusClient(
-        BASE, username="oriflux", password="secret",
+        BASE,
+        username="oriflux",
+        password="secret",
         client=httpx.AsyncClient(transport=transport, base_url=BASE),
     )
 
@@ -29,18 +31,25 @@ class TestZeusClient:
         def handler(request: httpx.Request) -> httpx.Response:
             calls.append(f"{request.method} {request.url.path}")
             if request.url.path == "/api/auth/login":
-                return httpx.Response(200, json={"ok": True},
-                                      headers={"set-cookie": "session=abc; Path=/"})
+                return httpx.Response(
+                    200, json={"ok": True}, headers={"set-cookie": "session=abc; Path=/"}
+                )
             if request.url.path == "/api/cluster/services":
-                return httpx.Response(200, json=[
-                    {"id": "svc1", "name": "audigeo_api"},
-                    {"id": "svc2", "name": "oriflux_api"},
-                ])
+                return httpx.Response(
+                    200,
+                    json=[
+                        {"id": "svc1", "name": "audigeo_api"},
+                        {"id": "svc2", "name": "oriflux_api"},
+                    ],
+                )
             if request.url.path == "/api/metrics/services/svc1/containers":
-                return httpx.Response(200, json=[
-                    {"cpu_percent": 12.5, "memory_mb": 256.0},
-                    {"cpu_percent": 7.5, "memory_mb": 128.0},
-                ])
+                return httpx.Response(
+                    200,
+                    json=[
+                        {"cpu_percent": 12.5, "memory_mb": 256.0},
+                        {"cpu_percent": 7.5, "memory_mb": 128.0},
+                    ],
+                )
             return httpx.Response(404)
 
         zeus = make_client(handler)

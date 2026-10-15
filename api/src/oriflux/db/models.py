@@ -50,6 +50,7 @@ class SourceType(enum.StrEnum):
 class KeyScope(enum.StrEnum):
     ingest = "ingest"
     read = "read"
+    annotate = "annotate"
 
 
 class Plan(Base):
@@ -300,9 +301,7 @@ class Annotation(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id"))
-    kind: Mapped[AnnotationKind] = mapped_column(
-        Enum(AnnotationKind, native_enum=False, length=12)
-    )
+    kind: Mapped[AnnotationKind] = mapped_column(Enum(AnnotationKind, native_enum=False, length=12))
     text: Mapped[str] = mapped_column(String(512))
     happened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
@@ -314,6 +313,7 @@ class AlertCondition(enum.StrEnum):
 
 
 class AlertRule(Base):
+    last_evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Threshold alert (PRD §5.5): registry metric + condition + window.
 
     Evaluated every minute by the workers service through the SAME typed
@@ -339,6 +339,13 @@ class AlertRule(Base):
 
 
 class AlertEvent(Base):
+    resolved_value: Mapped[float | None] = mapped_column(Float)
+    delivery_status: Mapped[dict[str, str] | None] = mapped_column(JSON)
+    diagnosis: Mapped[str | None] = mapped_column(String(4096))
+    diagnosis_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    firing_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notification_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __tablename__ = "alert_events"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -366,6 +373,10 @@ class ApiKey(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
     # ingest keys are issued per source; read keys are org-wide (source_id NULL)
     source_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sources.id"))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id"))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    allowed_operations: Mapped[list[str] | None] = mapped_column(JSON)
     scope: Mapped[KeyScope] = mapped_column(Enum(KeyScope, native_enum=False, length=8))
     key_hash: Mapped[str] = mapped_column(String(64), unique=True)  # sha256 hex
     key_prefix: Mapped[str] = mapped_column(String(16))  # displayable identifier
@@ -374,3 +385,13 @@ class ApiKey(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     source: Mapped[Source | None] = relationship()
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), index=True)
+    actor_id: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(64))
+    target_id: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

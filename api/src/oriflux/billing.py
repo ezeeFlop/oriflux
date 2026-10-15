@@ -83,6 +83,8 @@ class StripeGateway:
     touch the SDK."""
 
     def __init__(self, secret_key: str, webhook_secret: str) -> None:
+        if secret_key and not webhook_secret.strip():
+            raise ValueError("Stripe billing requires a non-empty webhook secret")
         self._secret_key = secret_key
         self._webhook_secret = webhook_secret
 
@@ -113,9 +115,7 @@ class StripeGateway:
 
     def create_portal(self, customer_id: str, return_url: str) -> str:
         stripe = self._client()
-        session = stripe.billing_portal.Session.create(
-            customer=customer_id, return_url=return_url
-        )
+        session = stripe.billing_portal.Session.create(customer=customer_id, return_url=return_url)
         return str(session.url)
 
     def get_price(self, price_id: str) -> PriceInfo | None:
@@ -144,6 +144,8 @@ def verify_stripe_signature(
 ) -> bool:
     """Stripe's t=…,v1=… scheme, implemented directly so the fake gateway in
     tests and the real one share the exact verification path."""
+    if not secret.strip():
+        return False
     try:
         parts = dict(item.split("=", 1) for item in header.split(","))
         timestamp = int(parts["t"])

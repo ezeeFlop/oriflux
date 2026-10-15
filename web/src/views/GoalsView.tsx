@@ -13,7 +13,7 @@ import { useDashboard } from "../lib/state";
 
 export function GoalsPanel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
-  const { period } = useDashboard();
+  const { period, canManage } = useDashboard();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"event" | "page">("page");
@@ -39,6 +39,8 @@ export function GoalsPanel({ projectId }: { projectId: string }) {
 
   return (
     <Panel title={t("goals.title")} className="md:col-span-2">
+      {(goals.isError || remove.isError) && <p role="alert">{t("common.error")}</p>}
+      {goals.isLoading && <p role="status">{t("common.loading")}</p>}
       {goals.data && goals.data.length > 0 ? (
         <table className="w-full text-sm">
           <thead>
@@ -68,7 +70,8 @@ export function GoalsPanel({ projectId }: { projectId: string }) {
                 </td>
                 <td className="py-1.5 text-right">
                   <button
-                    onClick={() => remove.mutate(goal.id)}
+                    onClick={() => { if (window.confirm(t("common.confirmDelete"))) remove.mutate(goal.id); }}
+                    disabled={!canManage || remove.isPending}
                     aria-label={t("goals.delete")}
                     className="text-xs text-ink-soft hover:text-flame"
                   >
@@ -85,7 +88,7 @@ export function GoalsPanel({ projectId }: { projectId: string }) {
         </p>
       )}
 
-      <form
+      {canManage && <form
         className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3"
         onSubmit={(event) => {
           event.preventDefault();
@@ -93,6 +96,7 @@ export function GoalsPanel({ projectId }: { projectId: string }) {
         }}
       >
         <input
+          aria-label={t("goals.name")}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={t("goals.name")}
@@ -108,6 +112,7 @@ export function GoalsPanel({ projectId }: { projectId: string }) {
           <option value="event">{t("goals.event")}</option>
         </select>
         <input
+          aria-label={t("goals.target")}
           value={target}
           onChange={(e) => setTarget(e.target.value)}
           placeholder={kind === "page" ? "/pricing" : "signup_completed"}
@@ -121,7 +126,7 @@ export function GoalsPanel({ projectId }: { projectId: string }) {
           {t("goals.add")}
         </button>
         {error && <span className="text-xs text-flame">{error}</span>}
-      </form>
+      </form>}
     </Panel>
   );
 }

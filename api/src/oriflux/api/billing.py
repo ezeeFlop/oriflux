@@ -68,9 +68,7 @@ async def billing_state(
     org = await session.get(Organization, org_id)
     if org is None:
         raise HTTPException(status_code=404, detail="org not found")
-    plans = (
-        (await session.execute(select(Plan).order_by(Plan.slug))).scalars().all()
-    )
+    plans = (await session.execute(select(Plan).order_by(Plan.slug))).scalars().all()
     return BillingOut(
         enabled=_gateway(request).enabled,
         plan_slug=org.plan_slug,
@@ -109,9 +107,7 @@ async def create_checkout(
     plan = await session.get(Plan, payload.plan_slug)
     if plan is None:
         raise HTTPException(status_code=422, detail="plan is not subscribable")
-    price_id = (
-        plan.stripe_price_id_annual if payload.interval == "year" else plan.stripe_price_id
-    )
+    price_id = plan.stripe_price_id_annual if payload.interval == "year" else plan.stripe_price_id
     if price_id is None:
         raise HTTPException(status_code=422, detail="plan is not subscribable")
     base = request.app.state.settings.web_base_url
@@ -144,14 +140,10 @@ async def create_portal(
     if org is None or org.stripe_customer_id is None:
         raise HTTPException(status_code=409, detail="no billing customer yet")
     base = request.app.state.settings.web_base_url
-    return HostedUrlOut(
-        url=gateway.create_portal(org.stripe_customer_id, f"{base}/settings/org")
-    )
+    return HostedUrlOut(url=gateway.create_portal(org.stripe_customer_id, f"{base}/settings/org"))
 
 
-async def _org_for_event(
-    session: AsyncSession, data: dict[str, Any]
-) -> Organization | None:
+async def _org_for_event(session: AsyncSession, data: dict[str, Any]) -> Organization | None:
     """An event names its org via metadata (set at checkout) or via the
     stored customer id."""
     org_id = (data.get("metadata") or {}).get("org_id") or data.get("client_reference_id")

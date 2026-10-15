@@ -45,9 +45,7 @@ class TestAnnotationCrud:
         assert [a["id"] for a in listed.json()] == [annotation_id]
         assert listed.json()[0]["kind"] == "release"
 
-        deleted = await api_client.delete(
-            f"/api/v1/annotations/{annotation_id}", headers=owner
-        )
+        deleted = await api_client.delete(f"/api/v1/annotations/{annotation_id}", headers=owner)
         assert deleted.status_code == 204
 
     async def test_window_filters_annotations(
@@ -64,7 +62,7 @@ class TestAnnotationCrud:
         )
         assert outside.json() == []
 
-    async def test_ingest_key_of_the_project_can_annotate(
+    async def test_public_ingest_key_cannot_annotate(
         self, api_client: httpx.AsyncClient, project: tuple[dict[str, str], str, str, str]
     ) -> None:
         """deploy-portainer.sh posts release annotations with the key it has."""
@@ -73,6 +71,19 @@ class TestAnnotationCrud:
             f"/api/v1/projects/{project_id}/annotations",
             json={"kind": "release", "text": "ci deploy", "happened_at": "2026-07-05T15:00:00Z"},
             headers={"Authorization": f"Bearer {ingest_key}"},
+        )
+        assert created.status_code == 401, created.text
+
+    async def test_dedicated_annotation_key_can_annotate(self, api_client, project):
+        owner, _, project_id, _ = project
+        issued = await api_client.post(
+            f"/api/v1/projects/{project_id}/annotation-keys", json={"name": "deploy"}, headers=owner
+        )
+        assert issued.status_code == 201
+        created = await api_client.post(
+            f"/api/v1/projects/{project_id}/annotations",
+            json=ANNOTATION,
+            headers={"Authorization": f"Bearer {issued.json()['key']}"},
         )
         assert created.status_code == 201, created.text
 

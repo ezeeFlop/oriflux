@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from oriflux.models.events import _EVENT_NAME_RE
 from oriflux.query.models import Period
+from oriflux.security.access import project_scope
 
 # toDateTime: keep DateTime64 quirks out (same lesson as windowFunnel, #19)
 _BUCKETS: dict[str, tuple[str, str]] = {
@@ -48,6 +49,10 @@ def build_retention(request: RetentionRequest, *, org_id: str) -> tuple[str, dic
         "timestamp < {end:DateTime64(3)}",
         "user_pseudo_id != ''",
     ]
+    scoped = project_scope.get()
+    if scoped:
+        params["authorized_project"] = scoped
+        scope.append("project_id = {authorized_project:String}")
     if request.project_id is not None:
         params["project_id"] = request.project_id
         scope.append("project_id = {project_id:String}")

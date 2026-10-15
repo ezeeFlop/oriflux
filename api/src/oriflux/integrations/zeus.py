@@ -62,12 +62,8 @@ class ZeusClient:
             if not isinstance(containers, list) or not containers:
                 return None
             return {
-                "cpu_percent": round(
-                    sum(float(c.get("cpu_percent") or 0) for c in containers), 1
-                ),
-                "memory_mb": round(
-                    sum(float(c.get("memory_mb") or 0) for c in containers), 1
-                ),
+                "cpu_percent": round(sum(float(c.get("cpu_percent") or 0) for c in containers), 1),
+                "memory_mb": round(sum(float(c.get("memory_mb") or 0) for c in containers), 1),
                 "containers": len(containers),
             }
         except Exception:  # noqa: BLE001 — stale/absent infra data is acceptable

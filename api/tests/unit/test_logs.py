@@ -21,9 +21,7 @@ class TestSetupLogging:
         captured = capfd.readouterr()
         assert "databases refreshed" in captured.err
 
-    def test_setup_twice_does_not_duplicate_lines(
-        self, capfd: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_setup_twice_does_not_duplicate_lines(self, capfd: pytest.CaptureFixture[str]) -> None:
         setup_logging()
         setup_logging()
 

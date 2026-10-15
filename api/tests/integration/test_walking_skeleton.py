@@ -157,9 +157,7 @@ class TestAtLeastOnceDedup:
 
 
 class TestEnrichmentPrivacy:
-    def test_the_raw_ip_is_nowhere_in_clickhouse(
-        self, settings: Settings, tenant: Tenant
-    ) -> None:
+    def test_the_raw_ip_is_nowhere_in_clickhouse(self, settings: Settings, tenant: Tenant) -> None:
         """Issue #4 acceptance: the IP is resolved at ingestion then
         discarded — grep every column of the stored row for it."""
         marker = f"/ip-check-{uuid.uuid4()}"
@@ -203,11 +201,32 @@ class TestSchemaDeclaration:
         client = get_client(settings)
         columns = {row[0] for row in client.query("DESCRIBE TABLE events").result_rows}
         required = {
-            "timestamp", "org_id", "project_id", "source_type", "event_name",
-            "visitor_hash", "session_id", "user_pseudo_id", "tenant_id",
-            "url_path", "referrer", "utm_source", "utm_medium", "utm_campaign",
-            "utm_term", "utm_content", "country", "region", "city", "asn",
-            "device", "os", "browser", "locale", "traffic_class", "props",
+            "timestamp",
+            "org_id",
+            "project_id",
+            "source_type",
+            "event_name",
+            "visitor_hash",
+            "session_id",
+            "user_pseudo_id",
+            "tenant_id",
+            "url_path",
+            "referrer",
+            "utm_source",
+            "utm_medium",
+            "utm_campaign",
+            "utm_term",
+            "utm_content",
+            "country",
+            "region",
+            "city",
+            "asn",
+            "device",
+            "os",
+            "browser",
+            "locale",
+            "traffic_class",
+            "props",
         }
         assert required <= columns
 

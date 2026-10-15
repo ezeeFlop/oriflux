@@ -9,7 +9,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Panel, RankedTable, ScreenSubtitle, SkeletonRows } from "../components/widgets";
 import { listAlertEvents, listAnomalies, listInsights, runQuery, auth, type Project, type QueryResponse } from "../lib/api";
 import { formatNumber, formatPercent } from "../lib/format";
-import { lastMinutes, periodFor } from "../lib/periods";
+import { lastMinutes } from "../lib/periods";
 import { useLive } from "../lib/useLive";
 import AlertEventRow from "../components/AlertEventRow";
 import WorldLive from "../components/WorldLive";
@@ -40,15 +40,17 @@ function Sparkline({ points }: { points: { value: number }[] }) {
 }
 
 function useTiles(projects: Project[]) {
+  const { period, granularity, trafficClass, orgId } = useDashboard();
   const projectFilter = (id: string) => [{ dimension: "project_id", op: "eq" as const, value: id }];
 
+  const webFilters = (id: string) => [...projectFilter(id), ...(trafficClass === "all" ? [] : [{ dimension: "traffic_class", op: "eq" as const, value: trafficClass }])];
   const live = useQueries({
     queries: projects.map((project) => ({
-      queryKey: ["live", project.id],
+      queryKey: ["live", orgId, project.id, trafficClass],
       queryFn: () =>
         runQuery({
           metric: "visitors",
-          filters: projectFilter(project.id),
+          filters: webFilters(project.id),
           period: lastMinutes(0.5),
         }),
       refetchInterval: LIVE_POLL_MS,
@@ -56,25 +58,25 @@ function useTiles(projects: Project[]) {
   });
   const trends = useQueries({
     queries: projects.map((project) => ({
-      queryKey: ["trend", project.id],
+      queryKey: ["trend", orgId, project.id, period, trafficClass],
       queryFn: () =>
         runQuery({
           metric: "pageviews",
-          filters: projectFilter(project.id),
-          granularity: "day",
-          period: periodFor("7d"),
+          filters: webFilters(project.id),
+          granularity,
+          period,
         }),
       refetchInterval: TREND_POLL_MS,
     })),
   });
   const errors = useQueries({
     queries: projects.map((project) => ({
-      queryKey: ["err", project.id],
+      queryKey: ["err", orgId, project.id, period],
       queryFn: () =>
         runQuery({
           metric: "api_error_rate_5xx",
           filters: projectFilter(project.id),
-          period: periodFor("24h"),
+          period,
         }),
       refetchInterval: TREND_POLL_MS,
     })),
@@ -105,28 +107,20 @@ function useTiles(projects: Project[]) {
 }
 
 function RevenueStrip() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { orgId, period } = useDashboard();
   const revenue = useQuery({
-    queryKey: ["portfolio-revenue"],
-    queryFn: () =>
-      runQuery({
-        metric: "revenue",
-        period: periodFor("30d"),
-      }),
+    queryKey: ["portfolio-revenue", orgId, period],
+    queryFn: () => runQuery({ metric: "revenue", dimensions: ["currency"], period }),
     refetchInterval: TREND_POLL_MS,
   });
-  const value = revenue.data?.results?.[0]?.value;
-  if (value === undefined || value === null || value === 0) return null;
-  return (
-    <div className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm">
-      <span className="text-ink-soft">{t("revenue.mrrMovement")} </span>
-      <strong className={`tnum ${value >= 0 ? "text-emerald-600" : "text-flame"}`}>
-        {value >= 0 ? "+" : ""}
-        {value.toFixed(0)} €
-      </strong>
-      <span className="ml-1 text-xs text-ink-soft">/ 30j</span>
-    </div>
-  );
+  if (!revenue.data?.results.length) return null;
+  return <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+    <span className="text-ink-soft">{t("revenue.received")} </span>
+    {revenue.data.results.filter(row => /^[A-Za-z]{3}$/.test(String(row.currency))).map(row => <strong className="tnum mr-3" key={String(row.currency)}>
+      {new Intl.NumberFormat(i18n.language, { style: "currency", currency: String(row.currency) }).format(row.value ?? 0)}
+    </strong>)}
+  </div>;
 }
 
 function InsightsSection() {
@@ -251,7 +245,7 @@ function LiveSection() {
   const pagesNow = useQueries({
     queries: [
       {
-        queryKey: ["live-pages"],
+        queryKey: ["live-pages", auth.orgId],
         queryFn: () =>
           runQuery({
             metric: "visitors",
@@ -261,7 +255,7 @@ function LiveSection() {
         refetchInterval: LIVE_POLL_MS,
       },
       {
-        queryKey: ["live-countries"],
+        queryKey: ["live-countries", auth.orgId],
         queryFn: () =>
           runQuery({
             metric: "visitors",
@@ -362,7 +356,7 @@ export default function HomeView() {
                     <div className="mt-3">
                       <Sparkline points={tile.trend} />
                       <div className="mt-1 flex justify-between text-[11px] text-ink-soft">
-                        <span>{t("home.trend7d")}</span>
+                        <span>{t("home.trendPeriod")}</span>
                         <span className="tnum">
                           {formatPercent(tile.errorRate)} · {t("home.apiErrors")}
                         </span>

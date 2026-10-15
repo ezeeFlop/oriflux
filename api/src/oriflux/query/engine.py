@@ -15,6 +15,7 @@ from typing import Any
 
 from oriflux.query.models import Filter, QueryRequest
 from oriflux.query.registry import DIMENSIONS, GRANULARITY_SQL, METRICS, MetricSpec
+from oriflux.security.access import project_scope
 
 _OPS = {"eq": "=", "neq": "!=", "in": "IN"}
 
@@ -40,6 +41,10 @@ def _where(
         f"{time_column} >= {{start:DateTime64(3)}}",
         f"{time_column} < {{end:DateTime64(3)}}",
     ]
+    scoped = project_scope.get()
+    if scoped:
+        params["authorized_project"] = scoped
+        clauses.append("project_id = {authorized_project:String}")
     if metric.event_filter is not None:
         clauses.append(metric.event_filter)
     for i, f in enumerate(request.filters):
@@ -79,6 +84,70 @@ def build_query(request: QueryRequest, *, org_id: str) -> tuple[str, dict[str, A
     time_column = "timestamp" if metric.source == "events" else "timestamp_min"
     where = _where(request, metric, params, time_column=time_column)
     columns = {name: DIMENSIONS[name].sql for name in request.dimensions}
+
+    if request.resolution == "daily":
+        params["archive_metric"] = request.metric
+        clauses = [
+            "org_id = {org_id:String}",
+            "day >= toDate({start:DateTime64(3)})",
+            "day < toDate({end:DateTime64(3)})",
+            "metric = {archive_metric:String}",
+        ]
+        if project_scope.get():
+            params["authorized_project"] = project_scope.get()
+            clauses.append("project_id = {authorized_project:String}")
+        for i, f in enumerate(request.filters):
+            clauses.append(
+                _filter_clause(f, i, params).replace(
+                    "JSONExtractString(props, 'currency')", "currency"
+                )
+            )
+        select, tail = _select_and_group(
+            request,
+            "sum(value)",
+            dimension_sql={d: d for d in request.dimensions},
+            time_column="day",
+        )
+        return (
+            f"SELECT {select} FROM daily_rollups FINAL WHERE {' AND '.join(clauses)}{tail}",
+            params,
+        )
+
+    if metric.shape == "mrr":
+        where = where.replace("timestamp >= {start:DateTime64(3)} AND ", "")
+        where = where.replace("JSONExtractString(props, 'currency')", "currency")
+        # The latest state survives raw expiration; historical changes support
+        # past-period comparisons. UNION DISTINCT avoids counting the latest twice.
+        source = (
+            "(SELECT * FROM subscription_history FINAL UNION DISTINCT "
+            "SELECT * FROM subscription_state_v2 FINAL)"
+        )
+        # Provider timestamps may have only second precision. Deletion wins a
+        # tie; conflicting nonterminal states must never become an arbitrary MRR.
+        snapshots = (
+            "SELECT project_id, currency, subscription, timestamp, "
+            "if(max(terminal) = 1, 0., "
+            "if(uniqExact(value) = 1, any(value), toFloat64('nan'))) AS amount "
+            f"FROM {source} WHERE {where} GROUP BY project_id, currency, subscription, timestamp"
+        )
+        latest = (
+            "SELECT project_id, currency, subscription, "
+            "argMax(amount, timestamp) AS current_mrr, "
+            "argMaxIf(amount, timestamp, timestamp < {start:DateTime64(3)}) AS previous_mrr "
+            f"FROM ({snapshots}) GROUP BY project_id, currency, subscription"
+        )
+        inner = (
+            f"SELECT * FROM ({latest}) WHERE NOT throwIf("
+            "isNaN(current_mrr) OR isNaN(previous_mrr), "
+            "'Ambiguous subscription changes: reconcile provider history')"
+        )
+        select, tail = _select_and_group(
+            request,
+            metric.sql,
+            dimension_sql={d: d for d in request.dimensions},
+            time_column="timestamp",
+        )
+        return f"SELECT {select} FROM ({inner}){tail}", params
 
     if metric.shape == "event":
         select, tail = _select_and_group(

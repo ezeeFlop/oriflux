@@ -18,14 +18,17 @@ class RateLimited(Exception):
 
 
 class RateLimiter:
-    def __init__(self, redis: Redis, *, per_key: int, per_ip: int) -> None:
+    def __init__(
+        self, redis: Redis, *, per_key: int, per_ip: int, namespace: str = "ingest"
+    ) -> None:
         self._redis = redis
+        self._namespace = namespace
         self._per_key = per_key
         self._per_ip = per_ip
 
     async def _count(self, bucket: str) -> int:
         window = int(time.time()) // 60
-        redis_key = f"oriflux:rl:{bucket}:{window}"
+        redis_key = f"oriflux:rl:{self._namespace}:{bucket}:{window}"
         count = await self._redis.incr(redis_key)
         if count == 1:
             await self._redis.expire(redis_key, 120)

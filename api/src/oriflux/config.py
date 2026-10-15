@@ -1,10 +1,22 @@
 """Runtime settings for all three entrypoints (env-driven, ORIFLUX_ prefix)."""
 
+import ipaddress
+from typing import Literal
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ORIFLUX_")
+
+    trusted_proxy_cidrs: str = ""
+    trusted_proxy_hosts: str = ""  # fixed operator-controlled internal DNS names
+    query_rate_limit_per_key: int = 120
+    dashboard_rate_limit_per_session: int = 600
+    query_rate_limit_per_ip: int = 600
+    query_max_concurrent: int = 4
+    request_max_bytes: int = 2_000_000
 
     redis_url: str = "redis://localhost:6379/0"
 
@@ -21,7 +33,7 @@ class Settings(BaseSettings):
     # The client id is a public identifier; it is also the verified token
     # audience, so it must never be empty in a deployment with login.
     jwt_secret: str = "dev-jwt-secret-change-me"
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_expire_minutes: int = 720
     google_client_id: str = (
         "1031899381936-8g3t4qvikt248nfe76lm5kmcs39ahesq.apps.googleusercontent.com"
@@ -89,6 +101,14 @@ class Settings(BaseSettings):
     # /healthz on the workers fails once a batcher has not completed a loop
     # iteration for this long (a hung insert; the loop ticks every block_ms).
     batch_stall_s: float = 120.0
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def valid_proxy_cidrs(cls, value: str) -> str:
+        for cidr in value.split(","):
+            if cidr.strip():
+                ipaddress.ip_network(cidr.strip())
+        return value
 
 
 def get_settings() -> Settings:

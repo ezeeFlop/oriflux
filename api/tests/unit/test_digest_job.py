@@ -109,20 +109,21 @@ class NarrativeGateway:
 
 class TestNarrativeDigests:
     async def test_narrative_opens_the_digest_and_is_grounded(
-        self, db_sessionmaker  # type: ignore[no-untyped-def]
+        self,
+        db_sessionmaker,  # type: ignore[no-untyped-def]
     ) -> None:
         await seed_subscription(db_sessionmaker)
         sender = RecordingSender()
         gateway = NarrativeGateway()
-        await run_digests(db_sessionmaker, FlatExecutor(), sender, now=MONDAY,
-                          gateway=gateway)
+        await run_digests(db_sessionmaker, FlatExecutor(), sender, now=MONDAY, gateway=gateway)
         _, _, body = sender.sent[0]
         assert body.splitlines()[2] == "Belle semaine : les visiteurs progressent nettement."
         assert "Visiteurs" in body  # the numbers stay — narrative never replaces them
         assert "42" in gateway.prompts[0]  # the model saw ONLY computed numbers
 
     async def test_broken_model_falls_back_to_numbers_only(
-        self, db_sessionmaker  # type: ignore[no-untyped-def]
+        self,
+        db_sessionmaker,  # type: ignore[no-untyped-def]
     ) -> None:
         class Broken:
             enabled = True
@@ -132,7 +133,8 @@ class TestNarrativeDigests:
 
         await seed_subscription(db_sessionmaker)
         sender = RecordingSender()
-        sent = await run_digests(db_sessionmaker, FlatExecutor(), sender, now=MONDAY,
-                                 gateway=Broken())
+        sent = await run_digests(
+            db_sessionmaker, FlatExecutor(), sender, now=MONDAY, gateway=Broken()
+        )
         assert sent == 1
         assert "Visiteurs" in sender.sent[0][2]

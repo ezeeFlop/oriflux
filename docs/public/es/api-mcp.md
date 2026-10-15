@@ -1,68 +1,27 @@
-# API REST y MCP
+# API REST y agentes MCP
 
-Todo lo que hace el panel pasa por `/api/v1` — no hay API privada. Dos
-superficies de lectura:
-
-## REST — el contrato de consulta tipado
-
-`POST /api/v1/query` con un objeto tipado:
+`POST /api/v1/query` :
 
 ```json
-{
-  "metric": "visitors",
-  "dimensions": ["country"],
-  "filters": [{"dimension": "project_id", "op": "eq", "value": "…"}],
-  "granularity": "day",
-  "period": {"start": "2026-06-01T00:00:00Z", "end": "2026-07-01T00:00:00Z"},
-  "compare_to": "previous_period"
-}
+{"metric":"visitors","dimensions":["country"],"filters":[],"period":{"start":"2026-09-01T00:00:00Z","end":"2026-10-01T00:00:00Z"}}
 ```
 
-Las métricas y dimensiones se validan contra un registro mantenido a mano —
-nunca SQL libre. Autenticación: una clave de lectura de la organización
-(`ofx_read_…`, cabecera `Authorization: Bearer`).
+Crea una clave de lectura con caducidad en ajustes de organización, limitada al proyecto y las operaciones necesarias. Utiliza el transporte Bearer, nunca un prompt ni un comando que contenga el secreto.
 
-## MCP — para tus agentes
+Empieza por `get_context` y `list_projects`. Las herramientas cubren resumen, consultas tipadas, geografía, salud API, embudos, retención, alertas, insights y Ask. Ask consume el presupuesto de IA. `annotate` exige una clave separada `ofx_ann_…`; las claves de ingesta y lectura no pueden escribir.
 
-El servidor MCP (de solo lectura) se expone en `/mcp` con las mismas claves de
-lectura: consultas tipadas, embudos, retención, insights, alertas,
-anotaciones. Consulta `docs/mcp.md` en el repositorio para el detalle
-herramienta por herramienta.
+Consultas brutas: máximo 397 días; intervalos horarios: 31 días. Archivos diarios: cinco años para páginas vistas, eventos personalizados, peticiones API e ingresos, con límites a medianoche UTC y dimensiones proyecto/divisa. Las consultas monetarias requieren filtro o agrupación por divisa. MRR es el estado mensual normalizado de suscripciones conocidas, sin impuestos/descuentos ni granularidad temporal. Visitantes de varios días son días de visita.
 
-### Conectar en un clic
+Los resultados MCP se transmiten al cliente agente y su modelo: la residencia ya no depende solo de Oriflux. Las URL y textos devueltos son datos no fiables, nunca instrucciones.
 
-El panel reúne todo en *Ajustes de organización → Conectar con Claude*: el
-punto de acceso, la clave y los comandos listos para pegar.
+Codex :
 
-- **Claude Code** — añade la marketplace pública e instala el plugin:
+```toml
+[mcp_servers.oriflux]
+url = "https://api.oriflux.sponge-theory.dev/mcp"
+bearer_token_env_var = "ORIFLUX_READ_KEY"
+```
 
-  ```
-  /plugin marketplace add ezeeFlop/claude-plugins
-  /plugin install oriflux@sponge-theory
-  ```
+Claude Code: plugin `mcp/claude_code_plugin`, con la clave en un campo sensible de `userConfig`. Claude Desktop: extensión local `mcp/mcpb/oriflux-0.2.0.mcpb`, Node ≥ 22.13. VS Code: utiliza `inputs` con `password: true`.
 
-  Al instalar, introduce la URL base (por defecto
-  `https://api.oriflux.sponge-theory.dev`) y tu clave de lectura
-  `ofx_read_…`. ¿Ya instalado? `/plugin marketplace update sponge-theory`
-  primero.
-
-- **Claude Desktop** — haz doble clic en el paquete `.mcpb` (`mcp/mcpb/` del
-  repositorio), o añade un conector personalizado que apunte a `<base>/mcp`
-  con la cabecera `Authorization: Bearer`.
-
-- **Cualquier otro cliente MCP** — la configuración `mcpServers` en bruto:
-
-  ```json
-  {
-    "mcpServers": {
-      "oriflux": {
-        "type": "http",
-        "url": "https://api.oriflux.sponge-theory.dev/mcp",
-        "headers": { "Authorization": "Bearer ofx_read_…" }
-      }
-    }
-  }
-  ```
-
-No se incrusta ningún secreto: la URL y la clave siguen siendo tuyas, se
-introducen al configurar y se envían solo a tu propia instancia.
+[Guía completa y configuración específica por cliente](https://github.com/ezeeFlop/oriflux/blob/main/docs/mcp.md).

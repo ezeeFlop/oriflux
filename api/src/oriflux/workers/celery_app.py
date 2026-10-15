@@ -31,6 +31,7 @@ from oriflux.workers.digest_job import run_digests
 from oriflux.workers.export_job import run_exports
 from oriflux.workers.geoip_refresh import RETRY_INTERVAL_S, maybe_refresh_geoip
 from oriflux.workers.insight_job import run_insights
+from oriflux.workers.rollups import run_rollups
 
 
 def _refresh_geoip_job() -> bool:
@@ -137,7 +138,10 @@ def _run_exports_job() -> int:
 
     def write_object(path: str, payload: bytes) -> None:
         client.put_object(
-            settings.minio_export_bucket, path, _io.BytesIO(payload), len(payload),
+            settings.minio_export_bucket,
+            path,
+            _io.BytesIO(payload),
+            len(payload),
             content_type="text/csv",
         )
 
@@ -192,43 +196,49 @@ def _run_insights_job() -> int:
             return 0
 
 
+def _diagnose_alerts_job() -> int:
+    from oriflux.ai.gateway import AiGateway
+    from oriflux.workers.alert_diagnosis import diagnose_alerts
+
+    settings = get_settings()
+    with clickhouse_session(settings) as clickhouse:
+
+        async def run() -> int:
+            engine = create_engine(settings)
+            factory = create_session_factory(engine)
+            gateway = AiGateway(settings, factory)
+            try:
+                return await diagnose_alerts(factory, ClickHouseExecutor(clickhouse), gateway)
+            finally:
+                await gateway.aclose()
+                await engine.dispose()
+
+        return asyncio.run(run())
+
+
 def _evaluate_alerts_job() -> None:
     settings = get_settings()
     with clickhouse_session(settings) as clickhouse:
 
         async def _run() -> None:
-            from oriflux.ai.gateway import AiGateway
-
             engine = create_engine(settings)
-            gateway: AiGateway | None = None
             try:
-                from datetime import timedelta
-
-                from oriflux.ai.explain import explain_movement
-
-                factory = create_session_factory(engine)
-                executor = ClickHouseExecutor(clickhouse)
-                gateway = AiGateway(settings, factory)
-
-                async def explainer(rule: Any, value: float, now: Any) -> str:
-                    if rule.project_id is None:
-                        return ""
-                    return await explain_movement(
-                        gateway, executor, org_id=str(rule.org_id),
-                        project_id=str(rule.project_id), metric=rule.metric,
-                        window=(now - timedelta(minutes=rule.window_minutes), now),
-                        headline=f"{rule.metric} = {value} breached {rule.name}",
-                    )
-
-                evaluator = Evaluator(factory, executor, AlertNotifier(settings),
-                                      explainer=explainer)
+                evaluator = Evaluator(
+                    create_session_factory(engine),
+                    ClickHouseExecutor(clickhouse),
+                    AlertNotifier(settings),
+                )
                 await evaluator.run_once(now=datetime.now(tz=UTC))
             finally:
-                if gateway is not None:
-                    await gateway.aclose()
                 await engine.dispose()
 
         asyncio.run(_run())
+        # Only successful evaluations refresh this lease. Health checks also
+        # catch a live Celery process whose jobs stopped executing.
+        from redis import Redis
+
+        with Redis.from_url(settings.redis_url) as redis:
+            redis.set("oriflux:health:alerts", "ok", ex=720)
 
 
 def create_celery(settings: Settings) -> Celery:
@@ -240,24 +250,37 @@ def create_celery(settings: Settings) -> Celery:
         task_ignore_result=True,
         worker_concurrency=1,
         worker_prefetch_multiplier=1,
+        task_default_queue="background",
+        task_routes={"oriflux.evaluate_alerts": {"queue": "alerts"}},
+        task_soft_time_limit=540,
+        task_time_limit=600,
+        task_acks_late=True,
+        task_reject_on_worker_lost=True,
         beat_schedule={
             "geoip-refresh": {"task": "oriflux.geoip_refresh", "schedule": RETRY_INTERVAL_S},
             "evaluate-alerts": {
                 "task": "oriflux.evaluate_alerts",
                 "schedule": EVALUATION_INTERVAL_S,
+                "options": {"expires": 55},
             },
+            "diagnose-alerts": {"task": "oriflux.diagnose_alerts", "schedule": 60},
             "detect-anomalies": {"task": "oriflux.detect_anomalies", "schedule": 3600},
             "send-digests": {"task": "oriflux.send_digests", "schedule": 3600},
             "run-exports": {"task": "oriflux.run_exports", "schedule": 24 * 3600},
+            "daily-rollups": {"task": "oriflux.daily_rollups", "schedule": 24 * 3600},
             "run-insights": {"task": "oriflux.run_insights", "schedule": 24 * 3600},
         },
     )
     celery.task(name="oriflux.geoip_refresh")(_refresh_geoip_job)
-    celery.task(name="oriflux.evaluate_alerts")(_evaluate_alerts_job)
+    celery.task(name="oriflux.evaluate_alerts", soft_time_limit=540, time_limit=600)(
+        _evaluate_alerts_job
+    )
+    celery.task(name="oriflux.diagnose_alerts")(_diagnose_alerts_job)
     celery.task(name="oriflux.detect_anomalies")(_detect_anomalies_job)
     celery.task(name="oriflux.send_digests")(_send_digests_job)
     celery.task(name="oriflux.run_exports")(_run_exports_job)
     celery.task(name="oriflux.run_insights")(_run_insights_job)
+    celery.task(name="oriflux.daily_rollups")(run_rollups)
     return celery
 
 
@@ -267,6 +290,10 @@ def kick_startup_jobs(sender: Any, **_: Any) -> None:
     # beat tick; maybe_refresh_geoip makes the immediate run free when the
     # databases are already fresh.
     sender.app.send_task("oriflux.geoip_refresh")
+    # Initialize/reconcile archives after an upgrade without a manual exec.
+    # Only the background worker submits it, not the urgent alerts worker.
+    if getattr(sender, "hostname", "").startswith("background@"):
+        sender.app.send_task("oriflux.daily_rollups")
 
 
 app = create_celery(get_settings())

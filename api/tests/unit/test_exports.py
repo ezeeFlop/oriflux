@@ -1,6 +1,5 @@
 """Seam: exports (issue #30) — CSV over the same typed query contract."""
 
-
 import httpx
 import pytest
 
@@ -67,7 +66,9 @@ class TestCsvExport:
 
 class TestScheduledDumps:
     async def test_enabled_schedules_dump_csv_objects(
-        self, db_sessionmaker, fake_executor  # type: ignore[no-untyped-def]
+        self,
+        db_sessionmaker,
+        fake_executor,  # type: ignore[no-untyped-def]
     ) -> None:
         from datetime import UTC, datetime
 

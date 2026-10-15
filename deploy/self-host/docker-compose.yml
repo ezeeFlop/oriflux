@@ -16,6 +16,7 @@
 name: oriflux
 
 x-oriflux-env: &oriflux-env
+  ORIFLUX_TRUSTED_PROXY_CIDRS: "10.84.0.10/32,${ORIFLUX_TRUSTED_PROXY_CIDRS:-}"
   ORIFLUX_REDIS_URL: redis://redis:6379/0
   ORIFLUX_CLICKHOUSE_HOST: clickhouse
   ORIFLUX_CLICKHOUSE_PORT: "8123"
@@ -137,9 +138,13 @@ services:
     healthcheck: *healthz
 
   web:
+    networks:
+      default:
+        ipv4_address: 10.84.0.10
     image: ${ORIFLUX_REGISTRY:-ghcr.io/ezeeflop}/oriflux-web:${ORIFLUX_TAG:-latest}
     environment:
       API_UPSTREAM: api:8000
+      INGEST_UPSTREAM: ingest:8000
     ports:
       - "${ORIFLUX_WEB_PORT:-8080}:80"
     depends_on:
@@ -156,3 +161,9 @@ volumes:
   postgres-data:
   redis-data:
   geoip-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.84.0.0/24

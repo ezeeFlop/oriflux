@@ -19,8 +19,12 @@ def q(**overrides: object) -> QueryRequest:
 class TestApiVocabulary:
     def test_api_metrics_are_registered(self) -> None:
         assert {
-            "api_requests", "api_error_rate_4xx", "api_error_rate_5xx",
-            "api_latency_p50", "api_latency_p95", "api_latency_p99",
+            "api_requests",
+            "api_error_rate_4xx",
+            "api_error_rate_5xx",
+            "api_latency_p50",
+            "api_latency_p95",
+            "api_latency_p99",
         } <= set(METRICS)
 
     def test_api_dimensions_are_registered(self) -> None:

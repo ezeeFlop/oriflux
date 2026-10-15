@@ -7,8 +7,8 @@ Fail-open by design: an unlimited plan (monthly_events NULL) or a missing
 plan row never blocks ingestion — dropping a customer's events over a
 config mistake would break the product promise harder than overserving.
 
-The Redis counter also counts rejected attempts once past the line; it is
-a gate, not a billing meter — ClickHouse remains the authoritative count.
+The Redis counter reserves only admitted work; rejected quota attempts never
+increase it. Known unpublished work is released; ClickHouse is the billing source.
 """
 
 import time
@@ -87,10 +87,31 @@ class QuotaMeter:
         limit × (1 + tolerance)."""
         limit = await self._limit_for(org_id)
         counter_key = f"oriflux:quota:{org_id}:{now:%Y%m}"
-        used = int(await self._redis.incrby(counter_key, n))
-        if used == n:
-            await self._redis.expire(counter_key, _COUNTER_TTL_S)
-        status = QuotaStatus(limit=limit, used=used)
-        if limit is not None and used > limit * (1 + self._tolerance_pct / 100):
+        ceiling = -1 if limit is None else int(limit * (1 + self._tolerance_pct / 100))
+        admitted, used = await self._redis.eval(  # type: ignore[misc]
+            "local used = tonumber(redis.call('GET', KEYS[1]) or '0'); "
+            "local n = tonumber(ARGV[1]); local ceiling = tonumber(ARGV[2]); "
+            "if ceiling >= 0 and used + n > ceiling then return {0, used} end; "
+            "used = redis.call('INCRBY', KEYS[1], n); "
+            "redis.call('EXPIRE', KEYS[1], ARGV[3]); return {1, used}",
+            1,
+            counter_key,
+            str(n),
+            str(ceiling),
+            str(_COUNTER_TTL_S),
+        )
+        status = QuotaStatus(limit=limit, used=int(used))
+        if not admitted:
             raise QuotaExceeded(status)
         return status
+
+    async def release(self, org_id: str, n: int, *, now: datetime) -> None:
+        """Undo only a known unpublished reservation; never expire another month's counter."""
+        await self._redis.eval(  # type: ignore[misc]
+            "local n = tonumber(redis.call('GET', KEYS[1]) or '0'); "
+            "if n > 0 then redis.call('DECRBY', KEYS[1], math.min(n, tonumber(ARGV[1]))) end; "
+            "return 1",
+            1,
+            f"oriflux:quota:{org_id}:{now:%Y%m}",
+            str(n),
+        )

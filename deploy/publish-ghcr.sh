@@ -71,7 +71,7 @@ docker buildx build --platform "${TARGET_PLATFORM}" ${NO_CACHE} ${PUSH_FLAG} \
 if [ "${DO_PUSH}" = "true" ]; then
     echo -e "${CYAN}[2/4] oriflux-ingest${NC}"
     # shellcheck disable=SC2046
-    printf 'FROM %s/oriflux-api:%s\nCMD ["uvicorn", "oriflux.ingest.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]\n' \
+    printf 'FROM %s/oriflux-api:%s\nCMD ["uvicorn", "oriflux.ingest.main:app", "--no-proxy-headers", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]\n' \
         "${GHCR_NAMESPACE}" "${VERSION}" | \
         docker buildx build --platform "${TARGET_PLATFORM}" ${PUSH_FLAG} \
             $(tags oriflux-ingest) -f - "${REPO_ROOT}/api"
@@ -89,8 +89,8 @@ fi
 echo -e "${CYAN}[4/4] oriflux-web${NC}"
 # shellcheck disable=SC2046
 docker buildx build --platform "${TARGET_PLATFORM}" ${NO_CACHE} ${PUSH_FLAG} \
-    --build-arg VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-}" \
-    $(tags oriflux-web) "${REPO_ROOT}/web"
+    -f "${REPO_ROOT}/web/Dockerfile" \
+    $(tags oriflux-web) "${REPO_ROOT}"
 
 echo -e "${GREEN}✓ published oriflux-{api,ingest,workers,web} ${VERSION} + latest${NC}"
 [ "${DO_PUSH}" = "false" ] && echo "(build-only run: nothing pushed)"

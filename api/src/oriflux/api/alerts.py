@@ -6,18 +6,20 @@ that stores successfully can always be evaluated. Webhook URLs pass SSRF
 validation (PRD §9). The dashboard UI for this arrives with issue #7.
 """
 
+import asyncio
 import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from sqlalchemy import delete, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from oriflux.api.deps import get_current_user, get_session, require_role
-from oriflux.db.models import AlertCondition, AlertEvent, AlertRule, Role, User
+from oriflux.api.deps import get_current_user, get_session, require_read_org, require_role
+from oriflux.db.models import AlertCondition, AlertEvent, AlertRule, Project, Role, User
 from oriflux.query.models import Filter, QueryRequest
+from oriflux.security.access import project_scope
 from oriflux.security.ssrf import validate_public_url
 
 router = APIRouter(prefix="/api/v1", tags=["alerts"])
@@ -28,10 +30,10 @@ class AlertRuleIn(BaseModel):
     metric: str
     filters: list[Filter] = Field(default_factory=list)
     condition: AlertCondition
-    threshold: float
+    threshold: float = Field(allow_inf_nan=False)
     window_minutes: int = Field(default=5, ge=1, le=1440)
-    slack_webhook_url: str | None = None
-    email: str | None = Field(default=None, max_length=320)
+    slack_webhook_url: str | None = Field(default=None, max_length=1024)
+    email: str | None = Field(default=None, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class AlertRuleOut(BaseModel):
@@ -40,7 +42,7 @@ class AlertRuleOut(BaseModel):
     metric: str
     filters: list[dict[str, Any]]
     condition: AlertCondition
-    threshold: float
+    threshold: float = Field(allow_inf_nan=False)
     window_minutes: int
     slack_webhook_url: str | None
     email: str | None
@@ -52,6 +54,15 @@ class AlertRulePatch(BaseModel):
     threshold: float | None = None
     window_minutes: int | None = Field(default=None, ge=1, le=1440)
     enabled: bool | None = None
+    email: str | None = Field(default=None, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    slack_webhook_url: str | None = Field(default=None, max_length=1024)
+
+    @field_validator("name", "threshold", "window_minutes", "enabled")
+    @classmethod
+    def no_explicit_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("this field cannot be null")
+        return value
 
 
 class AlertEventOut(BaseModel):
@@ -64,6 +75,9 @@ class AlertEventOut(BaseModel):
     value: float
     fired_at: datetime
     resolved_at: datetime | None
+    resolved_value: float | None = None
+    diagnosis: str | None = None
+    delivery_status: dict[str, str] | None = None
 
 
 def _validate_rule(payload: AlertRuleIn) -> None:
@@ -119,6 +133,10 @@ async def create_rule(
         ),
         None,
     )
+    if project_id:
+        project = await session.get(Project, project_id)
+        if project is None or project.org_id != org_id:
+            raise HTTPException(status_code=404, detail="project not found")
     rule = AlertRule(
         org_id=org_id,
         project_id=project_id,
@@ -144,16 +162,12 @@ async def list_rules(
 ) -> list[AlertRuleOut]:
     await require_role(session, user, org_id, Role.viewer)
     rules = (
-        (await session.execute(select(AlertRule).where(AlertRule.org_id == org_id)))
-        .scalars()
-        .all()
+        (await session.execute(select(AlertRule).where(AlertRule.org_id == org_id))).scalars().all()
     )
     return [_out(r) for r in rules]
 
 
-async def _rule_for_admin(
-    session: AsyncSession, user: User, rule_id: uuid.UUID
-) -> AlertRule:
+async def _rule_for_admin(session: AsyncSession, user: User, rule_id: uuid.UUID) -> AlertRule:
     rule = await session.get(AlertRule, rule_id)
     if rule is None:
         raise HTTPException(status_code=404, detail="rule not found")
@@ -169,7 +183,18 @@ async def patch_rule(
     session: AsyncSession = Depends(get_session),
 ) -> AlertRuleOut:
     rule = await _rule_for_admin(session, user, rule_id)
-    for field, value in payload.model_dump(exclude_none=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    try:
+        candidate = AlertRuleIn.model_validate(
+            {
+                **{field: getattr(rule, field) for field in AlertRuleIn.model_fields},
+                **changes,
+            }
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="invalid rule fields") from exc
+    _validate_rule(candidate)
+    for field, value in changes.items():
         setattr(rule, field, value)
     await session.commit()
     return _out(rule)
@@ -187,19 +212,28 @@ async def delete_rule(
     await session.commit()
 
 
-@router.get("/orgs/{org_id}/alert-events", operation_id="get_alerts",
-            summary="Alert events (firing/resolved) for the organization")
+@router.get(
+    "/orgs/{org_id}/alert-events",
+    operation_id="get_alerts",
+    summary="Alert events (firing/resolved) for the organization",
+)
 async def list_events(
     org_id: uuid.UUID,
-    user: User = Depends(get_current_user),
+    caller_org: str = Depends(require_read_org),
     session: AsyncSession = Depends(get_session),
 ) -> list[AlertEventOut]:
-    await require_role(session, user, org_id, Role.viewer)
+    if str(org_id) != caller_org:
+        raise HTTPException(status_code=403, detail="organization mismatch")
     rows = (
         await session.execute(
             select(AlertEvent, AlertRule.name, AlertRule.project_id, AlertRule.metric)
             .join(AlertRule, AlertRule.id == AlertEvent.rule_id)
             .where(AlertEvent.org_id == org_id)
+            .where(
+                AlertRule.project_id == uuid.UUID(project_scope.get())
+                if project_scope.get()
+                else true()
+            )
             .order_by(AlertEvent.fired_at.desc())
             .limit(100)
         )
@@ -214,6 +248,30 @@ async def list_events(
             value=event.value,
             fired_at=event.fired_at,
             resolved_at=event.resolved_at,
+            resolved_value=event.resolved_value,
+            diagnosis=event.diagnosis,
+            delivery_status=event.delivery_status,
         )
         for event, rule_name, project_id, metric in rows
     ]
+
+
+@router.post("/alert-rules/{rule_id}/test")
+async def test_rule_channels(
+    rule_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    from oriflux.alerting.notify import AlertNotifier
+
+    rule = await _rule_for_admin(session, user, rule_id)
+    if not rule.email and not rule.slack_webhook_url:
+        raise HTTPException(status_code=422, detail="configure an email or webhook first")
+    return await asyncio.to_thread(
+        AlertNotifier(request.app.state.settings).notify,
+        rule,
+        kind="test",
+        value=rule.threshold,
+        extra="Delivery test requested from settings.",
+    )

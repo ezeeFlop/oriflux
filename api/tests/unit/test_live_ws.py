@@ -52,9 +52,7 @@ def ws_client(db_sessionmaker, fake_executor):  # type: ignore[no-untyped-def]
     from oriflux.config import Settings
 
     settings = Settings()
-    app = create_app(
-        executor=fake_executor, settings=settings, session_factory=db_sessionmaker
-    )
+    app = create_app(executor=fake_executor, settings=settings, session_factory=db_sessionmaker)
     return TestClient(app), settings
 
 
@@ -63,8 +61,9 @@ class TestLiveEndpoint:
         from starlette.websockets import WebSocketDisconnect
 
         client, _ = ws_client
-        with pytest.raises(WebSocketDisconnect) as excinfo, client.websocket_connect(
-            "/api/v1/live?token=bad&org=none"
+        with (
+            pytest.raises(WebSocketDisconnect) as excinfo,
+            client.websocket_connect("/api/v1/live?token=bad&org=none"),
         ):
             pass
         assert excinfo.value.code == 4401

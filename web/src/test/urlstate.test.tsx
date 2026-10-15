@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { currentLocation, renderApp } from "./render";
@@ -43,7 +43,7 @@ describe("period & compare in the URL", () => {
     renderApp("/?period=30d");
     const main = within(await screen.findByRole("main"));
     await user.click(await main.findByRole("heading", { name: "AudiGEO" }));
-    expect(currentLocation()).toContain("/p/p1/overview");
+    await waitFor(() => expect(currentLocation()).toContain("/p/p1/overview"));
     expect(currentLocation()).toContain("period=30d");
   });
 
@@ -52,7 +52,7 @@ describe("period & compare in the URL", () => {
     renderApp("/p/p1/web?period=90d");
     const aside = within(await screen.findByRole("complementary"));
     await user.click(await aside.findByRole("link", { name: "API" }));
-    expect(currentLocation()).toContain("/p/p1/api");
+    await waitFor(() => expect(currentLocation()).toContain("/p/p1/api"));
     expect(currentLocation()).toContain("period=90d");
   });
 });

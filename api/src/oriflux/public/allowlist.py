@@ -7,13 +7,30 @@ outside this list is rejected before it reaches the engine.
 
 from oriflux.query.models import QueryRequest
 
-PUBLIC_METRICS: frozenset[str] = frozenset({
-    "visitors", "pageviews", "sessions", "bounce_rate", "session_duration",
-})
-PUBLIC_DIMENSIONS: frozenset[str] = frozenset({
-    "country", "region", "city", "page", "referrer",
-    "utm_source", "utm_medium", "utm_campaign", "device", "os", "browser",
-})
+PUBLIC_METRICS: frozenset[str] = frozenset(
+    {
+        "visitors",
+        "pageviews",
+        "sessions",
+        "bounce_rate",
+        "session_duration",
+    }
+)
+PUBLIC_DIMENSIONS: frozenset[str] = frozenset(
+    {
+        "country",
+        "region",
+        "city",
+        "page",
+        "referrer",
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "device",
+        "os",
+        "browser",
+    }
+)
 
 
 def is_public_query(request: QueryRequest) -> bool:

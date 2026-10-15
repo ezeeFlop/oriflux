@@ -22,9 +22,7 @@ from oriflux.ingest.main import create_app
 async def client(
     db_sessionmaker: async_sessionmaker[AsyncSession],
 ) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(
-        redis=FakeAsyncRedis(), settings=Settings(), session_factory=db_sessionmaker
-    )
+    app = create_app(redis=FakeAsyncRedis(), settings=Settings(), session_factory=db_sessionmaker)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://ingest") as c:
         yield c

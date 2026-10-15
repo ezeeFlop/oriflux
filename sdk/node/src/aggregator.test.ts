@@ -44,3 +44,15 @@ test("key cap collapses new IPs into an explicit overflow bucket", () => {
   assert.equal(overflow[0].count, 15);
   assert.equal(payload.entries.length, 11);
 });
+
+test("unbounded endpoint and consumer inputs preserve totals in bounded overflow", () => {
+  const agg = new Aggregator(8);
+  for (let i=0; i<10000; i++) agg.record({ endpoint: `/random/${i}`, consumer: `c${i}`,
+    method: "GET", ip: `10.0.${Math.floor(i/256)}.${i%256}`, statusCode: 100+(i%5)*100, latencyMs: 2 });
+  const payload = agg.flush(new Date())!;
+  assert.ok(payload.entries.length <= 13);
+  assert.equal(payload.entries.reduce((n, row) => n+row.count, 0), 10000);
+  assert.equal(payload.entries.reduce((n,row) => n+Object.values(row.latency_ms).reduce((a,b)=>a+b,0),0),10000);
+  assert.ok(payload.entries.filter(row => row.overflow).every(row =>
+    row.endpoint === "/__overflow__" && !row.ip && !row.consumer));
+});

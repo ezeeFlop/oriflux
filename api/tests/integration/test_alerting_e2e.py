@@ -76,18 +76,32 @@ class TestUc4:
             "window_start": datetime.now(tz=UTC).isoformat(),
             "overflow_count": 0,
             "entries": [
-                {"endpoint": "/spiky", "method": "GET", "status_code": 200,
-                 "consumer": "", "ip": "", "count": 90, "latency_ms": {"10": 90},
-                 "overflow": False},
-                {"endpoint": "/spiky", "method": "GET", "status_code": 503,
-                 "consumer": "", "ip": "", "count": 10, "latency_ms": {"100": 10},
-                 "overflow": False},
+                {
+                    "endpoint": "/spiky",
+                    "method": "GET",
+                    "status_code": 200,
+                    "consumer": "",
+                    "ip": "",
+                    "count": 90,
+                    "latency_ms": {"10": 90},
+                    "overflow": False,
+                },
+                {
+                    "endpoint": "/spiky",
+                    "method": "GET",
+                    "status_code": 503,
+                    "consumer": "",
+                    "ip": "",
+                    "count": 10,
+                    "latency_ms": {"100": 10},
+                    "overflow": False,
+                },
             ],
         }
         posted = httpx.post(
             f"{INGEST_URL}/api/v1/api-metrics",
             json=spike,
-            headers={"Authorization": f"Bearer {tenant.ingest_key}"},
+            headers={"Authorization": f"Bearer {tenant.api_ingest_key}"},
             timeout=5,
         )
         assert posted.status_code == 202

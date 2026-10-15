@@ -5,9 +5,14 @@ from oriflux_sdk.aggregator import LATENCY_BUCKETS_MS, Aggregator
 
 def record(agg: Aggregator, **overrides: object) -> None:
     payload: dict = {
-        "endpoint": "/items/{item_id}", "method": "GET", "status_code": 200,
-        "consumer": "", "ip": "1.2.3.4", "latency_ms": 12.0,
-        "bytes_in": 100, "bytes_out": 250,
+        "endpoint": "/items/{item_id}",
+        "method": "GET",
+        "status_code": 200,
+        "consumer": "",
+        "ip": "1.2.3.4",
+        "latency_ms": 12.0,
+        "bytes_in": 100,
+        "bytes_out": 250,
     }
     payload.update(overrides)
     agg.record(**payload)
@@ -75,3 +80,24 @@ class TestCardinalityCap:
         record(agg, ip="1.1.1.1")  # existing key: still counted exactly
         entries = {e["ip"]: e["count"] for e in agg.drain()}
         assert entries["1.1.1.1"] == 2
+
+
+def test_attacker_controlled_cardinality_is_bounded_without_losing_totals():
+    agg = Aggregator(max_keys=8)
+    for i in range(10000):
+        record(
+            agg,
+            endpoint=f"/random/{i}",
+            consumer=f"consumer-{i}",
+            ip=f"10.0.{i // 256}.{i % 256}",
+            status_code=100 + (i % 5) * 100,
+        )
+    rows = agg.drain()
+    assert len(rows) <= 13
+    assert sum(row["count"] for row in rows) == 10000
+    assert sum(sum(row["latency_ms"].values()) for row in rows) == 10000
+    assert all(
+        row["endpoint"] == "/__overflow__" and not row["consumer"] and not row["ip"]
+        for row in rows
+        if row["overflow"]
+    )

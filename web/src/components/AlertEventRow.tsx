@@ -14,10 +14,10 @@ export default function AlertEventRow({ event }: { event: AlertEvent }) {
       </span>
       <strong>{event.rule_name}</strong>
       <span className="text-ink-soft">{t(`metric.${event.metric}`)}</span>
-      <span className="tnum font-semibold">{formatMetricValue(event.metric, event.value)}</span>
+      <span className="tnum font-semibold">{formatMetricValue(event.metric, event.resolved_at ? (event.resolved_value ?? event.value) : event.value)}</span>
       <span className="ml-auto text-xs text-ink-soft">
         {event.resolved_at ? t("home.alertResolved") : t("home.alertFiring")} ·{" "}
-        {new Date(event.fired_at).toLocaleString(i18n.language)}
+        {new Date(event.resolved_at ?? event.fired_at).toLocaleString(i18n.language)}
       </span>
     </>
   );

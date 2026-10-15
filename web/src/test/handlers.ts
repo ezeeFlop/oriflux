@@ -26,6 +26,7 @@ const queryResponse = (metric: string) => ({
 });
 
 export const handlers = [
+  http.post("/api/v1/live-ticket", () => HttpResponse.json({ ticket: "test-ticket" })),
   http.get("/api/v1/me", () => HttpResponse.json(ME)),
   http.get("/api/v1/orgs/:orgId/projects", () => HttpResponse.json(PROJECTS)),
   http.post("/api/v1/query", async ({ request }) => {

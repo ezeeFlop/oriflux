@@ -65,9 +65,7 @@ async def _get_or_create_org(session: AsyncSession) -> Organization:
 
 
 async def _ensure_owner(session: AsyncSession, org: Organization) -> None:
-    email = os.environ.get(
-        "ORIFLUX_BOOTSTRAP_OWNER_EMAIL", "christophe.verdier@sponge-theory.io"
-    )
+    email = os.environ.get("ORIFLUX_BOOTSTRAP_OWNER_EMAIL", "christophe.verdier@sponge-theory.io")
     user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if user is None:
         user = User(email=email)

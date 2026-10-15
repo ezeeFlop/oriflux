@@ -14,7 +14,7 @@ import requests
 
 from oriflux.config import Settings
 from oriflux.db.models import AlertCondition, AlertRule
-from oriflux.security.ssrf import validate_public_url
+from oriflux.security.ssrf import post_public_json
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ _RESEND_URL = "https://api.resend.com/emails"
 
 def _message(rule: AlertRule, kind: str, value: float, extra: str = "") -> str:
     symbol = ">" if rule.condition == AlertCondition.gt else "<"
-    state = "ALERT" if kind == "firing" else "RESOLVED"
+    state = "ALERT" if kind == "firing" else "TEST" if kind == "test" else "RESOLVED"
     base = (
         f"[oriflux] {state} — {rule.name}: {rule.metric} = {value} "
         f"(threshold {symbol} {rule.threshold}, {rule.window_minutes} min window)"
@@ -35,32 +35,44 @@ class AlertNotifier:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
-    def _with_retry(self, send: Callable[[], None], channel: str, rule: AlertRule) -> None:
+    def _with_retry(self, send: Callable[[], None], channel: str, rule: AlertRule) -> bool:
         for attempt in range(3):
             try:
                 send()
-                return
+                return True
             except Exception:  # noqa: BLE001
                 if attempt == 2:
-                    logger.exception(
-                        "%s delivery failed after 3 attempts (rule %s)", channel, rule.id
-                    )
+                    logger.error("%s delivery failed after 3 attempts (rule %s)", channel, rule.id)
                 else:
                     time.sleep(2**attempt)
+        return False
 
-    def notify(self, rule: AlertRule, *, kind: str, value: float, extra: str = "") -> None:
+    def notify(
+        self, rule: AlertRule, *, kind: str, value: float, extra: str = ""
+    ) -> dict[str, str]:
         text = _message(rule, kind, value, extra)
+        results: dict[str, str] = {}
         if rule.slack_webhook_url:
             url = rule.slack_webhook_url
-            if not self._settings.allow_private_webhooks:
-                validate_public_url(url)
-            self._with_retry(
-                lambda: requests.post(url, json={"text": text}, timeout=5).raise_for_status(),
-                "slack",
-                rule,
+
+            def send() -> None:
+                if self._settings.allow_private_webhooks:
+                    requests.post(
+                        url, json={"text": text}, timeout=5, allow_redirects=False
+                    ).raise_for_status()
+                else:
+                    post_public_json(url, {"text": text})
+
+            results["webhook"] = "sent" if self._with_retry(send, "slack", rule) else "failed"
+        if rule.email:
+            results["email"] = (
+                "disabled"
+                if not self._settings.resend_api_key
+                else "sent"
+                if self._with_retry(lambda: self._send_email(rule, text), "email", rule)
+                else "failed"
             )
-        if rule.email and self._settings.resend_api_key:
-            self._with_retry(lambda: self._send_email(rule, text), "email", rule)
+        return results
 
     def _send_email(self, rule: AlertRule, text: str) -> None:
         response = requests.post(

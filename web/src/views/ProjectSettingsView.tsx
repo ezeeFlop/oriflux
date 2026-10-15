@@ -22,6 +22,8 @@ import {
 const CHIP =
   "rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold uppercase text-ink-soft";
 
+import { useDashboard } from "../lib/state";
+
 function ConnectorsPanel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -60,7 +62,7 @@ function ConnectorsPanel({ projectId }: { projectId: string }) {
             </code>
             <CopyButton text={connector.webhook_path} label={t("projectSettings.copyWebhook")} />
             <button
-              onClick={() => remove.mutate(connector.id)}
+              onClick={() => { if (window.confirm(t("common.confirmDelete"))) remove.mutate(connector.id); }}
               aria-label={t("projectSettings.deleteConnector")}
               className="rounded-md border border-line px-2 py-1 text-xs font-medium text-ink-soft hover:border-down hover:text-down"
             >
@@ -191,6 +193,7 @@ function ZeusPanel({ projectId }: { projectId: string }) {
 }
 
 export default function ProjectSettingsView() {
+  const { canManage } = useDashboard();
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
   return (
@@ -199,8 +202,7 @@ export default function ProjectSettingsView() {
         {t("nav.projectSettings")}
       </h1>
       <ScreenSubtitle id="projectSettings" />
-      <ConnectorsPanel projectId={projectId} />
-      <ZeusPanel projectId={projectId} />
+      {canManage ? <><ConnectorsPanel projectId={projectId} /><ZeusPanel projectId={projectId} /></> : <p>{t("common.readOnly")}</p>}
     </div>
   );
 }

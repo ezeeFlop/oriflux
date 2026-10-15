@@ -34,6 +34,7 @@ class Tenant:
     source_id: str
     ingest_key: str
     read_key: str
+    api_ingest_key: str
 
 
 @pytest.fixture(scope="session")
@@ -46,7 +47,9 @@ def require_stack() -> None:
     try:
         httpx.get(f"{INGEST_URL}/healthz", timeout=2.0).raise_for_status()
         httpx.get(f"{API_URL}/healthz", timeout=2.0).raise_for_status()
-    except Exception:
+    except Exception as exc:
+        if os.environ.get("ORIFLUX_REQUIRE_STACK") == "1":
+            pytest.fail(f"integration stack unavailable: {exc}")
         pytest.skip("deploy/ docker compose stack is not running")
 
 
@@ -72,14 +75,35 @@ async def _seed_tenant(factory: async_sessionmaker, slug: str) -> Tenant:
         read = generate_api_key(KeyScope.read)
         session.add(
             ApiKey(
-                org_id=org.id, source_id=source.id, scope=KeyScope.ingest,
-                key_hash=ingest.key_hash, key_prefix=ingest.key_prefix, name="it",
+                org_id=org.id,
+                source_id=source.id,
+                scope=KeyScope.ingest,
+                key_hash=ingest.key_hash,
+                key_prefix=ingest.key_prefix,
+                name="it",
             )
         )
         session.add(
             ApiKey(
-                org_id=org.id, scope=KeyScope.read,
-                key_hash=read.key_hash, key_prefix=read.key_prefix, name="it",
+                org_id=org.id,
+                scope=KeyScope.read,
+                key_hash=read.key_hash,
+                key_prefix=read.key_prefix,
+                name="it",
+            )
+        )
+        api_source = Source(project_id=project.id, type=SourceType.api, name="it API")
+        session.add(api_source)
+        await session.flush()
+        api_key = generate_api_key(KeyScope.ingest)
+        session.add(
+            ApiKey(
+                org_id=org.id,
+                source_id=api_source.id,
+                scope=KeyScope.ingest,
+                key_hash=api_key.key_hash,
+                key_prefix=api_key.key_prefix,
+                name="it API",
             )
         )
         await session.commit()
@@ -89,6 +113,7 @@ async def _seed_tenant(factory: async_sessionmaker, slug: str) -> Tenant:
             source_id=str(source.id),
             ingest_key=ingest.plaintext,
             read_key=read.plaintext,
+            api_ingest_key=api_key.plaintext,
         )
 
 

@@ -15,6 +15,7 @@ from fakeredis import FakeAsyncRedis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from oriflux.config import Settings
+from oriflux.db.models import SourceType
 from oriflux.ingest.main import create_app
 from oriflux.models.api_metrics import ApiMinuteRow
 from oriflux.storage.redis_stream import API_METRICS_STREAM
@@ -28,15 +29,26 @@ PAYLOAD = {
     "overflow_count": 2,
     "entries": [
         {
-            "endpoint": "/items/{item_id}", "method": "GET", "status_code": 200,
-            "consumer": "acme", "ip": LONDON_IP, "count": 42,
-            "bytes_in": 1000, "bytes_out": 9000,
-            "latency_ms": {"13": 30, "50": 12}, "overflow": False,
+            "endpoint": "/items/{item_id}",
+            "method": "GET",
+            "status_code": 200,
+            "consumer": "acme",
+            "ip": LONDON_IP,
+            "count": 42,
+            "bytes_in": 1000,
+            "bytes_out": 9000,
+            "latency_ms": {"13": 30, "50": 12},
+            "overflow": False,
         },
         {
-            "endpoint": "/items/{item_id}", "method": "GET", "status_code": 500,
-            "consumer": "", "ip": "", "count": 2,
-            "latency_ms": {"800": 2}, "overflow": True,
+            "endpoint": "/items/{item_id}",
+            "method": "GET",
+            "status_code": 500,
+            "consumer": "",
+            "ip": "",
+            "count": 2,
+            "latency_ms": {"800": 2},
+            "overflow": True,
         },
     ],
 }
@@ -49,7 +61,7 @@ def redis() -> FakeAsyncRedis:
 
 @pytest.fixture
 async def seeded(db_sessionmaker: async_sessionmaker[AsyncSession]) -> Seeded:
-    return await seed(db_sessionmaker)
+    return await seed(db_sessionmaker, source_type=SourceType.api)
 
 
 @pytest.fixture

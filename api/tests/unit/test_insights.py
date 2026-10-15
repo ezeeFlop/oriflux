@@ -19,9 +19,7 @@ NOW = datetime(2026, 7, 11, 6, 0, tzinfo=UTC)
 
 class TestDetection:
     def test_material_wow_movement_is_a_finding(self) -> None:
-        findings = detect_findings(
-            {"visitors": (150.0, 100.0), "pageviews": (400.0, 390.0)}
-        )
+        findings = detect_findings({"visitors": (150.0, 100.0), "pageviews": (400.0, 390.0)})
         assert len(findings) == 1
         [finding] = findings
         assert finding.metric == "visitors"
@@ -68,9 +66,7 @@ class TestRunInsights:
         self, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
         await seed(db_sessionmaker)
-        created = await run_insights(
-            db_sessionmaker, SeriesExecutor(), FakeGateway(), now=NOW
-        )
+        created = await run_insights(db_sessionmaker, SeriesExecutor(), FakeGateway(), now=NOW)
         assert created >= 1
         async with db_sessionmaker() as session:
             insights = (await session.execute(select(Insight))).scalars().all()
@@ -97,13 +93,12 @@ class TestRunInsights:
                 raise RuntimeError("model down")
 
         await seed(db_sessionmaker)
-        created = await run_insights(
-            db_sessionmaker, SeriesExecutor(), BrokenGateway(), now=NOW
-        )
+        created = await run_insights(db_sessionmaker, SeriesExecutor(), BrokenGateway(), now=NOW)
         assert created >= 1
         async with db_sessionmaker() as session:
             [insight] = [
-                i for i in (await session.execute(select(Insight))).scalars()
+                i
+                for i in (await session.execute(select(Insight))).scalars()
                 if i.metric == "visitors"
             ]
         assert insight.text == ""  # numbers first; prose is optional

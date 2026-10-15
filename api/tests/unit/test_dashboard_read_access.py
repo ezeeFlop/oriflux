@@ -26,17 +26,13 @@ class TestJwtQueryAccess:
         )
         assert response.status_code == 200, response.text
 
-    async def test_a_jwt_without_the_org_header_is_400(
-        self, api_client: httpx.AsyncClient
-    ) -> None:
+    async def test_a_jwt_without_the_org_header_is_400(self, api_client: httpx.AsyncClient) -> None:
         headers = await login(api_client, "alice")
         await create_org_chain(api_client, headers)
         response = await api_client.post("/api/v1/query", json=VALID, headers=headers)
         assert response.status_code == 400
 
-    async def test_a_non_member_cannot_query_the_org(
-        self, api_client: httpx.AsyncClient
-    ) -> None:
+    async def test_a_non_member_cannot_query_the_org(self, api_client: httpx.AsyncClient) -> None:
         owner = await login(api_client, "alice")
         org_id, _, _ = await create_org_chain(api_client, owner)
         outsider = await login(api_client, "bob")
@@ -66,8 +62,6 @@ class TestProjectListing:
     ) -> None:
         headers = await login(api_client, "alice")
         org_id, project_id, _ = await create_org_chain(api_client, headers)
-        response = await api_client.get(
-            f"/api/v1/orgs/{org_id}/projects", headers=headers
-        )
+        response = await api_client.get(f"/api/v1/orgs/{org_id}/projects", headers=headers)
         assert response.status_code == 200
         assert [p["id"] for p in response.json()] == [project_id]

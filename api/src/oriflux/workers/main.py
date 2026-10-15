@@ -10,6 +10,7 @@ service entrypoint (issue #16).
 
 import asyncio
 import socket
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -44,6 +45,8 @@ def create_app() -> FastAPI:
         await asyncio.to_thread(ensure_schema, events_clickhouse)
         api_clickhouse = await asyncio.to_thread(wait_for_clickhouse, settings)
         redis = Redis.from_url(settings.redis_url)
+        app.state.redis = redis
+        app.state.started_at = time.monotonic()
         events_batcher = Batcher(
             redis,
             ClickHouseSink(events_clickhouse),
@@ -74,6 +77,9 @@ def create_app() -> FastAPI:
         api_clickhouse.close()
 
     app = FastAPI(title="oriflux_workers", lifespan=lifespan)
+    from oriflux.version import register_version
+
+    register_version(app)
 
     app.state.batchers = []
 
@@ -87,6 +93,13 @@ def create_app() -> FastAPI:
         ]
         if frozen:
             raise HTTPException(status_code=503, detail=f"{len(frozen)} batcher(s) frozen")
+        redis = getattr(app.state, "redis", None)
+        if (
+            redis is not None
+            and time.monotonic() - app.state.started_at > 720
+            and not await redis.exists("oriflux:health:alerts")
+        ):
+            raise HTTPException(status_code=503, detail="alert evaluation heartbeat expired")
         return {"status": "ok"}
 
     return app

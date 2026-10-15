@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import {
   createSource,
   issueIngestKey,
   issueReadKey,
+  issueAnnotationKey,
   listKeys,
   listSources,
   revokeKey,
@@ -43,11 +45,15 @@ function IssuedKeyModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const dialog = useDialog(true, onClose);
   const snippet = source ? integrationSnippet(source.type, issued.key) : null;
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 px-4">
       <div
+        ref={dialog}
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-label={t("settings.keyModalTitle")}
         className="w-full max-w-lg rounded-lg border border-line bg-surface-raised p-5 shadow-xl"
       >
@@ -263,7 +269,13 @@ function KeysSection({
   orgId: string;
   onIssued: (issued: IssuedKey) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { projects } = useDashboard();
+  const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
+  const [scope, setScope] = useState<"read" | "annotate">("read");
+  const [expiry, setExpiry] = useState(90);
+  const operations = ["query_metrics", "get_overview", "get_api_health", "get_geo_breakdown", "query_funnel", "query_retention", "get_alerts", "get_insights", "ask_oriflux"];
+  const [allowed, setAllowed] = useState(operations.filter(operation => operation !== "ask_oriflux"));
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
 
@@ -275,7 +287,8 @@ function KeysSection({
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["keys"] });
 
   const issue = useMutation({
-    mutationFn: () => issueReadKey(orgId, name),
+    mutationFn: () => scope === "annotate" ? issueAnnotationKey(projectId, name, expiry) :
+      issueReadKey(orgId, name, { project_id: projectId || null, expires_in_days: expiry, allowed_operations: allowed }),
     onSuccess: (issued) => {
       setName("");
       onIssued(issued);
@@ -289,17 +302,22 @@ function KeysSection({
     <Panel title={t("settings.keys")}>
       <ul className="divide-y divide-line/60">
         {(keys.data ?? []).map((key) => (
-          <li key={key.id} className="flex items-center gap-3 py-2">
+          <li key={key.id} className="flex flex-wrap items-center gap-3 py-2">
             <code className="tnum text-xs">{key.key_prefix}…</code>
             <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold uppercase text-ink-soft">
               {t(`settings.scope.${key.scope}`)}
             </span>
             <span className="min-w-0 flex-1 truncate text-sm text-ink-soft">{key.name}</span>
+            <span className="text-xs text-ink-soft">{projects.find(p => p.id === key.project_id)?.name ?? t("settings.allProjects")}
+              {key.expires_at && ` · ${t("settings.expires")} ${new Date(key.expires_at).toLocaleDateString(i18n.language)}`}
+              {key.last_used_at && ` · ${t("settings.lastUsed")} ${new Date(key.last_used_at).toLocaleDateString(i18n.language)}`}
+            </span>
             {key.revoked ? (
               <span className="text-xs font-semibold text-down">{t("settings.revoked")}</span>
             ) : (
               <button
-                onClick={() => revoke.mutate(key.id)}
+                disabled={revoke.isPending}
+                onClick={() => { if (window.confirm(t("common.confirmDelete"))) revoke.mutate(key.id); }}
                 className="rounded-md border border-line px-2 py-1 text-xs font-medium text-ink-soft hover:border-down hover:text-down"
               >
                 {t("settings.revoke")}
@@ -325,10 +343,34 @@ function KeysSection({
           aria-label={t("settings.keyName")}
           className={`min-w-0 flex-1 ${FIELD}`}
         />
-        <button type="submit" disabled={name.trim() === ""} className={PRIMARY_BUTTON}>
-          {t("settings.issueReadKey")}
+        <label className="text-sm">{t("settings.keyScope")}
+          <select value={scope} onChange={e => setScope(e.target.value as "read" | "annotate")} className={FIELD}>
+            <option value="read">{t("settings.scope.read")}</option>
+            <option value="annotate">{t("settings.scope.annotate")}</option>
+          </select>
+        </label>
+        <label className="text-sm">{t("settings.keyProject")}
+          <select value={projectId} onChange={e => setProjectId(e.target.value)} className={FIELD}>
+            <option value="" disabled={scope === "annotate"}>{t("settings.allProjects")}</option>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">{t("settings.expiryDays")}
+          <input type="number" min={1} max={365} required value={expiry} onChange={e => setExpiry(Number(e.target.value))} className={`w-20 ${FIELD}`} />
+        </label>
+        {scope === "read" && <fieldset className="flex w-full flex-wrap gap-3">
+          <legend className="mb-2 text-sm">{t("settings.allowedOperations")}</legend>
+          {operations.map(operation => <label key={operation} className="flex items-center gap-1 text-xs">
+            <input type="checkbox" checked={allowed.includes(operation)} onChange={e => setAllowed(e.target.checked ? [...allowed, operation] : allowed.filter(item => item !== operation))} />
+            {operation}
+          </label>)}
+        </fieldset>}
+        <p className="w-full text-sm text-ink-soft">{t("settings.agentPrivacy")}</p>
+        <button type="submit" disabled={issue.isPending || name.trim() === "" || (scope === "annotate" && !projectId) || expiry < 1 || expiry > 365} className={PRIMARY_BUTTON}>
+          {t(scope === "read" ? "settings.issueReadKey" : "settings.issueAnnotationKey")}
         </button>
       </form>
+      {(keys.isError || issue.isError || revoke.isError) && <p role="alert">{t("common.error")}</p>}
     </Panel>
   );
 }
@@ -388,7 +430,7 @@ function ConnectClaudeSection() {
 
 export default function OrgSettingsView() {
   const { t } = useTranslation();
-  const { orgId } = useDashboard();
+  const { orgId, canManage } = useDashboard();
   const [issued, setIssued] = useState<{ issued: IssuedKey; source: Source | null } | null>(
     null,
   );
@@ -402,6 +444,8 @@ export default function OrgSettingsView() {
       </h1>
       <ScreenSubtitle id="orgSettings" />
       <UsageSection orgId={orgId} />
+      {!canManage && <p>{t("common.readOnly")}</p>}
+      {canManage && <>
       <BillingSection orgId={orgId} />
       <ProjectsSection
         orgId={orgId}
@@ -409,9 +453,10 @@ export default function OrgSettingsView() {
       />
       <KeysSection orgId={orgId} onIssued={(key) => setIssued({ issued: key, source: null })} />
       <ConnectClaudeSection />
+      </>}
       <MembersSection orgId={orgId} />
       <DigestSection orgId={orgId} />
-      <SharesSection />
+      {canManage && <SharesSection />}
       {issued && (
         <IssuedKeyModal
           issued={issued.issued}

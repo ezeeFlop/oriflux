@@ -3,6 +3,8 @@
 name: oriflux-dev
 
 x-service-env: &service-env
+  ORIFLUX_WEB_BASE_URL: http://localhost:8103
+  ORIFLUX_TRUSTED_PROXY_CIDRS: 10.85.0.10/32
   ORIFLUX_REDIS_URL: redis://redis:6379/0
   ORIFLUX_CLICKHOUSE_HOST: clickhouse
   ORIFLUX_CLICKHOUSE_PORT: "8123"
@@ -92,7 +94,7 @@ services:
   # key lookups never hit a table-less database in dev.
   api:
     build: ../api
-    command: ["uvicorn", "oriflux.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "oriflux.api.main:app", "--no-proxy-headers", "--host", "0.0.0.0", "--port", "8000"]
     environment: *service-env
     ports:
       - "8101:8000"
@@ -105,7 +107,7 @@ services:
 
   ingest:
     build: ../api
-    command: ["uvicorn", "oriflux.ingest.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    command: ["uvicorn", "oriflux.ingest.main:app", "--no-proxy-headers", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment: *service-env
     ports:
       - "8100:8000"
@@ -136,8 +138,14 @@ services:
     healthcheck: *healthz
 
   web:
-    build: ../web
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    networks:
+      default:
+        ipv4_address: 10.85.0.10
     environment:
+      INGEST_UPSTREAM: ingest:8000
       API_UPSTREAM: api:8000  # compose network: the short name is unambiguous here
     ports:
       - "8103:80"
@@ -168,3 +176,9 @@ volumes:
   postgres-data:
   redis-data:
   geoip-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.85.0.0/24

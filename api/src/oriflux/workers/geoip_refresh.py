@@ -113,9 +113,7 @@ def _download_maxmind_edition(edition: str, license_key: str) -> bytes:
 
 def _extract_mmdb(tarball: bytes, edition: str, destination: Path) -> None:
     with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
-        member = next(
-            (m for m in tar.getmembers() if m.name.endswith(f"{edition}.mmdb")), None
-        )
+        member = next((m for m in tar.getmembers() if m.name.endswith(f"{edition}.mmdb")), None)
         if member is None:
             raise ValueError(f"no {edition}.mmdb in the MaxMind archive")
         extracted = tar.extractfile(member)

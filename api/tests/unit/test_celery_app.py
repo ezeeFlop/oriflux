@@ -23,9 +23,7 @@ class TestCeleryApp:
     def test_geoip_and_alert_jobs_are_scheduled_at_their_cadence(self) -> None:
         app = create_celery(Settings())
 
-        schedules = {
-            entry["task"]: entry["schedule"] for entry in app.conf.beat_schedule.values()
-        }
+        schedules = {entry["task"]: entry["schedule"] for entry in app.conf.beat_schedule.values()}
         assert schedules["oriflux.geoip_refresh"] == RETRY_INTERVAL_S
         assert schedules["oriflux.evaluate_alerts"] == EVALUATION_INTERVAL_S
 
@@ -53,3 +51,14 @@ class TestCeleryApp:
 
         worker_ready.send(sender=FakeSender())
         assert sent == ["oriflux.geoip_refresh"]
+
+    def test_only_background_worker_initializes_archives(self) -> None:
+        from types import SimpleNamespace
+
+        from oriflux.workers.celery_app import kick_startup_jobs
+
+        for hostname in ["alerts@test", "background@test"]:
+            sent: list[str] = []
+            sender = SimpleNamespace(hostname=hostname, app=SimpleNamespace(send_task=sent.append))
+            kick_startup_jobs(sender)
+            assert ("oriflux.daily_rollups" in sent) == hostname.startswith("background@")

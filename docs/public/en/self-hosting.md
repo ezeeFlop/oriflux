@@ -104,3 +104,11 @@ release notes before any major-version jump.
 Defaults: **13 months of raw events** (ClickHouse TTL, monthly partitions)
 and **5 years of aggregates**. IP addresses are never persisted — resolved
 to geography at ingestion, then discarded.
+
+## Runtime configuration and security upgrades
+
+The dashboard loads `ORIFLUX_GOOGLE_CLIENT_ID` through `/api/v1/config`; no frontend rebuild is needed. Set `ORIFLUX_WEB_BASE_URL` to the public HTTPS URL for session cookies. Dashboard nginx also serves `/ingest` and `/mcp`. Configure `ORIFLUX_TRUSTED_PROXY_CIDRS` with only your actual reverse proxy addresses; the Compose nginx is already trusted. Never use `0.0.0.0/0`.
+
+After upgrading, verify PostgreSQL migrations and service health, then run `docker compose exec workers python -m oriflux.workers.rollups` to initialize daily archives from remaining raw data. Automated annotations now need `ofx_ann_…` keys. Replay provider billing history to initialize revenue/MRR; legacy revenue rows are not automatically converted.
+
+Zeus orchestrates backups for the Sponge Theory instance. Self-hosters must arrange off-host copies and isolated restoration exercises. See the [restore procedure](https://github.com/ezeeFlop/oriflux/blob/main/deploy/restore-drill.md).

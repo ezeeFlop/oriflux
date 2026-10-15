@@ -52,9 +52,7 @@ class Baseline:
         return bucket[1] if bucket else 0.0
 
 
-def score_deviation(
-    observed: float, baseline: Baseline, moment: datetime
-) -> Detection | None:
+def score_deviation(observed: float, baseline: Baseline, moment: datetime) -> Detection | None:
     expected = baseline.expected(moment)
     if expected is None:
         return None

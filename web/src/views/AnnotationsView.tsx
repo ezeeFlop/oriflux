@@ -21,7 +21,7 @@ const KINDS: Annotation["kind"][] = ["release", "campaign", "incident", "note"];
 export default function AnnotationsView() {
   const { t, i18n } = useTranslation();
   const { projectId = "" } = useParams();
-  const { period } = useDashboard();
+  const { period, canManage } = useDashboard();
   const queryClient = useQueryClient();
 
   const [text, setText] = useState("");
@@ -57,6 +57,8 @@ export default function AnnotationsView() {
       <h1 className="font-display text-xl font-bold tracking-tight">{t("nav.annotations")}</h1>
       <ScreenSubtitle id="annotations" />
       <Panel title={t("annotationsView.inPeriod")}>
+        {(annotations.isError || create.isError || remove.isError) && <p role="alert">{t("common.error")}</p>}
+        {annotations.isLoading && <p role="status">{t("common.loading")}</p>}
         <ul className="divide-y divide-line/60">
           {(annotations.data ?? []).map((annotation) => (
             <li key={annotation.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
@@ -68,7 +70,8 @@ export default function AnnotationsView() {
                 {new Date(annotation.happened_at).toLocaleString(i18n.language)}
               </span>
               <button
-                onClick={() => remove.mutate(annotation.id)}
+                onClick={() => { if (window.confirm(t("common.confirmDelete"))) remove.mutate(annotation.id); }}
+                disabled={!canManage || remove.isPending}
                 aria-label={t("annotationsView.delete")}
                 className="rounded-md border border-line px-2 py-1 text-xs font-medium text-ink-soft hover:border-down hover:text-down"
               >
@@ -82,7 +85,7 @@ export default function AnnotationsView() {
             </li>
           )}
         </ul>
-        <form
+        {canManage && <form
           className="mt-3 flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -115,10 +118,10 @@ export default function AnnotationsView() {
             aria-label={t("annotationsView.when")}
             className={FIELD}
           />
-          <button type="submit" disabled={text.trim() === ""} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={create.isPending || text.trim() === ""} className={PRIMARY_BUTTON}>
             {t("annotationsView.add")}
           </button>
-        </form>
+        </form>}
         <p className="mt-2 text-[11px] text-ink-soft">{t("annotationsView.chartNote")}</p>
       </Panel>
     </div>

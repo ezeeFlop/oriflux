@@ -16,9 +16,12 @@ FIRST = datetime(2026, 7, 1, 6, 30, tzinfo=UTC)
 NUMBERS = [
     {
         "project": "AudiGEO",
-        "visitors": 420, "visitors_prev": 380,
-        "pageviews": 1300, "pageviews_prev": 1250,
-        "api_requests": 52000, "api_requests_prev": 61000,
+        "visitors": 420,
+        "visitors_prev": 380,
+        "pageviews": 1300,
+        "pageviews_prev": 1250,
+        "api_requests": 52000,
+        "api_requests_prev": 61000,
         "error_rate_5xx": 0.2,
     }
 ]

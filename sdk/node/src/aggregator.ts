@@ -4,8 +4,8 @@
  * by (endpoint template, method, status code, consumer, caller IP); the
  * IP in the key is what makes API geo possible despite pre-aggregation
  * (ingest resolves then discards it). Past `maxKeys` distinct keys, NEW
- * keys collapse into one overflow bucket per (endpoint, method, status,
- * consumer) with the IP dropped — the data stays honest about itself.
+ * keys collapse into at most five HTTP status-class overflow buckets
+ * with endpoint, consumer and IP dropped — the data stays honest about itself.
  */
 
 export const LATENCY_BUCKETS_MS: readonly number[] = [
@@ -67,26 +67,35 @@ export class Aggregator {
   private window = new Map<string, Cell>();
   private overflowCount = 0;
 
-  constructor(private readonly maxKeys = 2000) {}
+  constructor(private readonly maxKeys = 2000) {
+    this.maxKeys = Math.max(1, Math.min(maxKeys, 3995));
+  }
 
   record(args: RecordArgs): void {
-    const consumer = args.consumer ?? "";
-    let ip = args.ip ?? "";
+    let consumer = (args.consumer ?? "").slice(0, 128);
+    let endpoint = args.endpoint.slice(0, 200);
+    let method = args.method.slice(0, 16);
+    let statusCode = args.statusCode;
+    let ip = (args.ip ?? "").slice(0, 64);
     let overflow = false;
-    let mapKey = [args.endpoint, args.method, args.statusCode, consumer, ip].join("|");
+    let mapKey = JSON.stringify([endpoint, method, statusCode, consumer, ip]);
     if (!this.window.has(mapKey) && this.window.size >= this.maxKeys) {
       // collapse: drop the IP, mark the entry — geo shows unresolved server-side
       overflow = true;
       ip = "";
       this.overflowCount += 1;
-      mapKey = [args.endpoint, args.method, args.statusCode, consumer, "<overflow>"].join("|");
+      endpoint = "/__overflow__";
+      method = "OTHER";
+      consumer = "";
+      statusCode = Math.floor(statusCode / 100) * 100;
+      mapKey = JSON.stringify([endpoint, method, statusCode, "", ""]);
     }
     let cell = this.window.get(mapKey);
     if (!cell) {
       cell = {
-        endpoint: args.endpoint,
-        method: args.method,
-        statusCode: args.statusCode,
+        endpoint,
+        method,
+        statusCode,
         consumer,
         ip,
         count: 0,
@@ -127,7 +136,7 @@ export class Aggregator {
     const payload: WirePayload = {
       window_start: windowStart.toISOString(),
       overflow_count: this.overflowCount,
-      entries: entries.slice(0, 4000),
+      entries,
     };
     this.window.clear();
     this.overflowCount = 0;

@@ -36,9 +36,7 @@ class SessionTracker:
     # without any client-side storage (no localStorage, ever — §9).
 
     async def identify(self, session_id: str, user_id: str) -> None:
-        await self._redis.set(
-            f"oriflux:session-user:{session_id}", user_id, ex=SESSION_GAP_S
-        )
+        await self._redis.set(f"oriflux:session-user:{session_id}", user_id, ex=SESSION_GAP_S)
 
     async def cadence(self, visitor_hash: str) -> int:
         """Events seen for this visitor in the last ~minute (heuristics #21)."""

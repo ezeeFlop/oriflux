@@ -29,5 +29,14 @@ Cardinality is capped at ~2 000 distinct keys per window; beyond that, new
 callers collapse into an explicit overflow bucket with the IP dropped (their
 geo shows as `unresolved` — the data stays honest about itself).
 
-Publish: `npm publish` from this directory (human step, like PyPI for the
-Python SDK).
+Install from the public marketplace release:
+
+```sh
+npm install https://github.com/ezeeFlop/claude-plugins/releases/download/oriflux-v0.2.0/oriflux-node-0.2.0.tgz
+```
+
+Build and publish: `npm test`, then `npm publish --access public`.
+
+## Cardinality and delivery limits
+
+The normal aggregation window is capped (default 2,000 keys, maximum 3,995). New dimensions beyond the cap collapse into at most five HTTP status-class buckets under `/__overflow__`, method `OTHER`, without caller IP or consumer. Counts, byte totals and latency histograms are retained; endpoint and geography detail is intentionally lost. Unmatched routes use `/__unmatched__` rather than attacker-controlled URL paths. Delivery remains best effort with bounded memory and short timeouts: network failures may lose a window without blocking the instrumented application.

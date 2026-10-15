@@ -1,12 +1,23 @@
 {
   "name": "oriflux-mcpb",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Claude Desktop (MCPB) bridge to a remote Oriflux read-only MCP server.",
   "license": "AGPL-3.0",
   "main": "index.mjs",
   "dependencies": {
-    "mcp-remote": "^0.1.38"
+    "@modelcontextprotocol/sdk": "1.32.1"
+  },
+  "devDependencies": {
+    "ajv": "8.18.0",
+    "ajv-formats": "3.0.1"
+  },
+  "scripts": {
+    "test": "node --test bridge.test.mjs",
+    "build": "bash build-mcpb.sh"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

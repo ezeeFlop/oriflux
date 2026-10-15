@@ -56,7 +56,8 @@
     "close": "Close",
     "scope": {
       "ingest": "Ingest",
-      "read": "Read"
+      "read": "Read",
+      "annotate": "Deployment annotations"
     },
     "type": {
       "web": "Web",
@@ -121,7 +122,16 @@
     "per": {
       "month": "/ mo",
       "year": "/ yr"
-    }
+    },
+    "keyScope": "Key scope",
+    "keyProject": "Allowed project",
+    "allProjects": "All projects",
+    "expiryDays": "Expiry (days)",
+    "allowedOperations": "Allowed operations",
+    "expires": "Expires",
+    "lastUsed": "Last used",
+    "issueAnnotationKey": "Create annotation key",
+    "agentPrivacy": "Results are shared with the connected agent client and model. Limit the project, operations and lifetime. Ask uses the organization AI budget."
   },
   "footer": {
     "geoAttribution": "IP Geolocation by"
@@ -151,11 +161,13 @@
     "visitDaysNote": "Multi-day totals are visit-days (daily rotating hash)",
     "custom_events": "Custom events",
     "custom_event_visitors": "Event visitors",
-    "revenue": "Revenue",
+    "revenue": "Cash received",
     "web_vital_lcp_p75": "LCP (p75)",
     "web_vital_cls_p75": "CLS (p75)",
     "web_vital_inp_p75": "INP (p75)",
-    "web_vital_ttfb_p75": "TTFB (p75)"
+    "web_vital_ttfb_p75": "TTFB (p75)",
+    "mrr": "MRR",
+    "mrr_change": "MRR change"
   },
   "overview": {
     "liveNow": "Live now",
@@ -230,7 +242,8 @@
     "liveGlobe": "Live world",
     "recentAlerts": "Recent alerts",
     "alertFiring": "Firing",
-    "alertResolved": "Resolved"
+    "alertResolved": "Resolved",
+    "trendPeriod": "Trend over selected period"
   },
   "common": {
     "loading": "Loading…",
@@ -240,7 +253,11 @@
     "organization": "Organization",
     "project": "Project",
     "back": "Back",
-    "others": "others"
+    "others": "others",
+    "copyFailed": "Copy failed",
+    "unknown": "Unknown",
+    "confirmDelete": "Confirm deletion or revocation?",
+    "readOnly": "Read-only access"
   },
   "goals": {
     "title": "Goals",
@@ -292,7 +309,8 @@
     "vsExpected": "expected ~{{expected}}"
   },
   "revenue": {
-    "mrrMovement": "MRR movement (net):"
+    "mrrMovement": "MRR movement (net):",
+    "received": "Payments received"
   },
   "infra": {
     "title": "Infrastructure (Zeus)",
@@ -338,9 +356,17 @@
     "noRules": "No alert rules for this project.",
     "events": "Alert events",
     "noEvents": "No alert events.",
-    "diagnosisNote": "The detailed diagnosis rides each notification (Slack/email) at firing time.",
+    "diagnosisNote": "When enabled, AI diagnosis is prepared after the alert and shown here without delaying delivery.",
     "edit": "Edit rule",
-    "save": "Save"
+    "save": "Save",
+    "email": "Notification email",
+    "webhook": "HTTPS webhook",
+    "channelsHint": "Without a recipient, alerts appear only in the dashboard.",
+    "deliveryConfigured": "Notifications configured",
+    "dashboardOnly": "Dashboard only",
+    "testChannels": "Test channels",
+    "testSuccess": "Channels tested",
+    "testFailed": "Delivery failed: check the configuration."
   },
   "live": {
     "polling": "10 s fallback",
@@ -378,7 +404,8 @@
       "project": "Declare your first product.",
       "source": "Where will events come from?",
       "integrate": "Paste the snippet — we're watching for the first event."
-    }
+    },
+    "issueKeyRetry": "Key issuance is incomplete. You can retry."
   },
   "projectSettings": {
     "connectors": "Revenue connectors",
@@ -454,8 +481,8 @@
       "docsSlug": "oriflux-js"
     },
     "revenue": {
-      "short": "Sum of the amounts attached to events (e.g. purchase value). Requires sending a value with the event.",
-      "docsSlug": "oriflux-js"
+      "short": "Payments confirmed by connectors, by currency. Subscription lifecycle events are not cash receipts.",
+      "docsSlug": "api-mcp"
     },
     "web_vital_lcp_p75": {
       "short": "LCP (Largest Contentful Paint) at the 75th percentile: how long the biggest element takes to render. Under 2.5s is good.",
@@ -562,6 +589,18 @@
     "consumer": {
       "short": "Who calls your API, identified by the API key used. Lets you see usage per client/application.",
       "docsSlug": "python-sdk"
+    },
+    "currency": {
+      "short": "Provider currency code. Amounts in different currencies are never added together.",
+      "docsSlug": "api-mcp"
+    },
+    "mrr": {
+      "short": "Monthly-normalized recurring revenue from known active Stripe subscriptions; excludes one-off cash, taxes and discounts. Requires subscription events from creation.",
+      "docsSlug": "api-mcp"
+    },
+    "mrr_change": {
+      "short": "Difference between end-of-period and start-of-period MRR, by currency.",
+      "docsSlug": "api-mcp"
     }
   },
   "dimension": {
@@ -585,7 +624,8 @@
     "endpoint": "Endpoint",
     "method": "Method",
     "status_class": "Status class",
-    "consumer": "Consumer"
+    "consumer": "Consumer",
+    "currency": "Currency"
   },
   "glossaryUi": {
     "whatIs": "What is \"{{term}}\"?",

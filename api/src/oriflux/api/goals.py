@@ -124,9 +124,7 @@ async def list_goals(
     project = await _project_or_404(session, project_id)
     await require_role(session, user, project.org_id, Role.viewer)
     goals = (
-        (await session.execute(select(Goal).where(Goal.project_id == project.id)))
-        .scalars()
-        .all()
+        (await session.execute(select(Goal).where(Goal.project_id == project.id))).scalars().all()
     )
     outs = [_out(goal) for goal in goals]
 
@@ -136,9 +134,7 @@ async def list_goals(
         visitors_query = QueryRequest.model_validate(
             {
                 "metric": "visitors",
-                "filters": [
-                    {"dimension": "project_id", "op": "eq", "value": str(project.id)}
-                ],
+                "filters": [{"dimension": "project_id", "op": "eq", "value": str(project.id)}],
                 "period": period,
             }
         )

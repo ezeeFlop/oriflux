@@ -41,8 +41,12 @@ class TestRankContributors:
     def test_contributors_come_from_registry_queries_only(self) -> None:
         executor = DimExecutor()
         contributors = rank_contributors(
-            executor, org_id="o", project_id="p", metric="pageviews",
-            window=WINDOW, dimensions=("country", "page"),
+            executor,
+            org_id="o",
+            project_id="p",
+            metric="pageviews",
+            window=WINDOW,
+            dimensions=("country", "page"),
         )
         assert contributors["country"][0] == {"country": "FR", "value": 90}
         assert all("SELECT" in sql and "org_id" in sql for sql in executor.sqls)
@@ -52,8 +56,12 @@ class TestExplainMovement:
     async def test_explanation_cites_computed_contributors(self) -> None:
         gateway = FakeGateway()
         text = await explain_movement(
-            gateway, DimExecutor(), org_id="o", project_id="p",
-            metric="pageviews", window=WINDOW,
+            gateway,
+            DimExecutor(),
+            org_id="o",
+            project_id="p",
+            metric="pageviews",
+            window=WINDOW,
             headline="pageviews -62% (38 vs 100)",
         )
         assert "Espagne" in text
@@ -67,7 +75,12 @@ class TestExplainMovement:
                 raise RuntimeError("down")
 
         text = await explain_movement(
-            Broken(), DimExecutor(), org_id="o", project_id="p",
-            metric="pageviews", window=WINDOW, headline="x",
+            Broken(),
+            DimExecutor(),
+            org_id="o",
+            project_id="p",
+            metric="pageviews",
+            window=WINDOW,
+            headline="x",
         )
         assert text == ""

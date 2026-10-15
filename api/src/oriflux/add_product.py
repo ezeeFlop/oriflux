@@ -50,9 +50,7 @@ async def _ensure_source(
 ) -> Source:
     source = (
         await session.execute(
-            select(Source).where(
-                Source.project_id == project.id, Source.type == source_type
-            )
+            select(Source).where(Source.project_id == project.id, Source.type == source_type)
         )
     ).scalar_one_or_none()
     if source is None:
@@ -90,9 +88,7 @@ async def ensure_product(
     session: AsyncSession, org: Organization, slug: str, name: str
 ) -> ProductKeys:
     project = (
-        await session.execute(
-            select(Project).where(Project.org_id == org.id, Project.slug == slug)
-        )
+        await session.execute(select(Project).where(Project.org_id == org.id, Project.slug == slug))
     ).scalar_one_or_none()
     if project is None:
         project = Project(org_id=org.id, slug=slug, name=name)
@@ -109,8 +105,7 @@ def _print_keys(slug: str, keys: ProductKeys) -> None:
     print(f"\nproduct '{slug}' — Oriflux ingestion config:")
     if keys.api_key is None and keys.web_key is None:
         print(
-            "  (already onboarded — keys exist and cannot be re-shown; "
-            "revoke + re-run to rotate)"
+            "  (already onboarded — keys exist and cannot be re-shown; revoke + re-run to rotate)"
         )
         return
     if keys.api_key:

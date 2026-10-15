@@ -61,13 +61,24 @@ class TestStripeMapping:
         event = map_stripe_event(
             {
                 "id": "evt_123",
+                "created": 1783670400,
                 "type": "customer.subscription.created",
-                "data": {"object": {"plan": {"amount": 4900, "currency": "eur",
-                                             "nickname": "pro"}}},
+                "data": {
+                    "object": {
+                        "id": "sub_123",
+                        "status": "active",
+                        "plan": {
+                            "interval": "month",
+                            "amount": 4900,
+                            "currency": "eur",
+                            "nickname": "pro",
+                        },
+                    }
+                },
             }
         )
         assert event is not None
-        assert event.name == "revenue_subscription_created"
+        assert event.name == "mrr_snapshot"
         assert event.amount == 49.0
         assert event.props["provider"] == "stripe"
         assert event.props["currency"] == "eur"
@@ -76,13 +87,20 @@ class TestStripeMapping:
         event = map_stripe_event(
             {
                 "id": "evt_124",
+                "created": 1783670400,
                 "type": "customer.subscription.deleted",
-                "data": {"object": {"plan": {"amount": 4900, "currency": "eur"}}},
+                "data": {
+                    "object": {
+                        "id": "sub_123",
+                        "status": "active",
+                        "plan": {"interval": "month", "amount": 4900, "currency": "eur"},
+                    }
+                },
             }
         )
         assert event is not None
-        assert event.name == "revenue_churn"
-        assert event.amount == -49.0
+        assert event.name == "mrr_snapshot"
+        assert event.amount == 0
 
     def test_unrelated_event_types_map_to_none(self) -> None:
         assert map_stripe_event({"id": "evt_1", "type": "charge.updated", "data": {}}) is None
@@ -90,8 +108,15 @@ class TestStripeMapping:
     def test_redelivery_yields_the_same_event_uuid(self) -> None:
         payload = {
             "id": "evt_123",
+            "created": 1783670400,
             "type": "customer.subscription.created",
-            "data": {"object": {"plan": {"amount": 100, "currency": "eur"}}},
+            "data": {
+                "object": {
+                    "id": "sub_123",
+                    "status": "active",
+                    "plan": {"interval": "month", "amount": 100, "currency": "eur"},
+                }
+            },
         }
         first, second = map_stripe_event(payload), map_stripe_event(payload)
         assert first is not None and second is not None
@@ -102,14 +127,22 @@ class TestLemonSqueezyMapping:
     def test_subscription_created(self) -> None:
         event = map_lemonsqueezy_event(
             {
-                "meta": {"event_name": "subscription_created",
-                         "webhook_id": "wh_1"},
-                "data": {"attributes": {"total": 1900, "currency": "EUR",
-                                        "variant_name": "starter"}},
+                "meta": {"event_name": "subscription_payment_success", "webhook_id": "wh_1"},
+                "data": {
+                    "id": "inv_123",
+                    "type": "subscription-invoices",
+                    "attributes": {
+                        "created_at": "2026-07-10T00:00:00Z",
+                        "billing_reason": "renewal",
+                        "total": 1900,
+                        "currency": "EUR",
+                        "variant_name": "starter",
+                    },
+                },
             }
         )
         assert event is not None
-        assert event.name == "revenue_subscription_created"
+        assert event.name == "revenue_payment"
         assert event.amount == 19.0
         assert event.props["provider"] == "lemonsqueezy"
 
@@ -164,8 +197,15 @@ async def ingest_client(
 STRIPE_PAYLOAD = json.dumps(
     {
         "id": "evt_hook_1",
+        "created": 1783670400,
         "type": "customer.subscription.created",
-        "data": {"object": {"plan": {"amount": 4900, "currency": "eur", "nickname": "pro"}}},
+        "data": {
+            "object": {
+                "id": "sub_123",
+                "status": "active",
+                "plan": {"interval": "month", "amount": 4900, "currency": "eur", "nickname": "pro"},
+            }
+        },
     }
 ).encode()
 
@@ -183,7 +223,7 @@ class TestWebhookEndpoint:
         entries = await redis.xrange(EVENTS_STREAM)
         assert len(entries) == 1
         event = EnrichedEvent.model_validate_json(entries[0][1][b"payload"])
-        assert event.event_name == "revenue_subscription_created"
+        assert event.event_name == "mrr_snapshot"
         assert event.value == 49.0
         assert event.source_type == "api"
 
@@ -198,9 +238,7 @@ class TestWebhookEndpoint:
         assert response.status_code == 401
         assert await redis.xlen(EVENTS_STREAM) == 0
 
-    async def test_unknown_connector_is_404(
-        self, ingest_client: httpx.AsyncClient
-    ) -> None:
+    async def test_unknown_connector_is_404(self, ingest_client: httpx.AsyncClient) -> None:
         response = await ingest_client.post(
             f"/api/v1/connectors/{_uuid.uuid4()}/webhook",
             content=STRIPE_PAYLOAD,

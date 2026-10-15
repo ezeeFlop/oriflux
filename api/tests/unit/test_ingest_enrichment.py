@@ -43,7 +43,11 @@ async def seeded(db_sessionmaker: async_sessionmaker[AsyncSession]) -> Seeded:
 async def client(
     redis: FakeAsyncRedis, db_sessionmaker: async_sessionmaker[AsyncSession]
 ) -> AsyncIterator[httpx.AsyncClient]:
-    settings = Settings(api_key_cache_ttl_s=0.0, geoip_dir=FIXTURES)
+    settings = Settings(
+        api_key_cache_ttl_s=0.0,
+        geoip_dir=FIXTURES,
+        trusted_proxy_cidrs="127.0.0.1/32,10.0.2.8/32,172.18.0.4/32",
+    )
     app = create_app(redis=redis, settings=settings, session_factory=db_sessionmaker)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://ingest") as c:
@@ -199,7 +203,8 @@ class TestForwardedChainThroughFirstPartyProxy:
         self, client: httpx.AsyncClient, redis: FakeAsyncRedis, seeded: Seeded
     ) -> None:
         await collect(
-            client, seeded,
+            client,
+            seeded,
             headers={"X-Forwarded-For": f"6.6.6.6, {LONDON_IP}, 10.0.2.8, 172.18.0.4"},
         )
         event = await buffered_event(redis)
@@ -211,7 +216,8 @@ class TestForwardedChainThroughFirstPartyProxy:
         # attacker puts junk on the left; the rightmost global IP is what our
         # own proxy chain vouches for
         await collect(
-            client, seeded,
+            client,
+            seeded,
             headers={"X-Forwarded-For": f"{LONDON_IP}, 1.128.0.1"},
         )
         event = await buffered_event(redis)

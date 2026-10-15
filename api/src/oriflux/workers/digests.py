@@ -65,7 +65,10 @@ def _delta(current: float, previous: float) -> str:
 
 
 def render_digest(
-    numbers: list[dict[str, object]], *, language: str, period_label: str,
+    numbers: list[dict[str, object]],
+    *,
+    language: str,
+    period_label: str,
     narrative: str = "",
 ) -> tuple[str, str]:
     """→ (subject, plain-text body). Numbers only — the optional narrative

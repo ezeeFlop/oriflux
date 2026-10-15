@@ -1,20 +1,21 @@
+import { runtime } from "./runtime";
 import type { SourceType } from "./api";
 
 /** Central ingest endpoint — the default baked into oriflux.js (PRD §5.1);
  *  products behind a first-party proxy override it with data-endpoint. */
-export const INGEST_ENDPOINT = "https://in.oriflux.sponge-theory.dev";
+export const INGEST_ENDPOINT = new URL(runtime.ingest_path, window.location.origin).href.replace(/\/$/, "");
 
 /** Ready-to-paste integration snippet for a source — the 30-minute promise.
  *  App sources (custom events over HTTP) have no one-liner yet → null. */
 export function integrationSnippet(type: SourceType, key: string): string | null {
   if (type === "web") {
-    return `<script defer src="${INGEST_ENDPOINT}/v1/oriflux.js" data-key="${key}"></script>`;
+    return `<script defer src="${INGEST_ENDPOINT}/v1/oriflux.js" data-key="${key}" data-endpoint="${INGEST_ENDPOINT}"></script>`;
   }
   if (type === "api") {
     return [
       "from oriflux_sdk import OrifluxMiddleware",
       "",
-      `app.add_middleware(OrifluxMiddleware, api_key="${key}")`,
+      `app.add_middleware(OrifluxMiddleware, api_key="${key}", endpoint="${INGEST_ENDPOINT}")`,
     ].join("\n");
   }
   return null;
@@ -22,7 +23,7 @@ export function integrationSnippet(type: SourceType, key: string): string | null
 
 /** Public read-only MCP endpoint for external agents (Claude Code / Desktop,
  *  any MCP client). Matches the plugin/MCPB userConfig default (docs/mcp.md). */
-export const MCP_ENDPOINT = "https://api.oriflux.sponge-theory.dev/mcp";
+export const MCP_ENDPOINT = new URL(runtime.mcp_path, window.location.origin).href;
 
 /** The public Sponge Theory marketplace + the Oriflux plugin id. */
 export const MCP_MARKETPLACE_REF = "ezeeFlop/claude-plugins";

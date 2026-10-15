@@ -8,7 +8,6 @@ payload. Enrichment (geo, UA, bot classification, visitor hash) plugs into
 this path with issue #4.
 """
 
-import ipaddress
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -19,6 +18,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field
 from redis.asyncio import Redis
@@ -32,7 +32,7 @@ from oriflux.connectors.revenue import (
     verify_stripe_signature,
 )
 from oriflux.db import create_engine, create_session_factory
-from oriflux.db.models import Connector, ConnectorProvider
+from oriflux.db.models import Connector, ConnectorProvider, SourceType
 from oriflux.enrichment.crawlers import classify_traffic, refine_traffic
 from oriflux.enrichment.geo import GeoResolver
 from oriflux.enrichment.sessions import SessionTracker
@@ -51,8 +51,10 @@ from oriflux.models.events import (
 )
 from oriflux.quota import QuotaExceeded, QuotaMeter
 from oriflux.ratelimit import RateLimited, RateLimiter
+from oriflux.security.http import RequestGuards
+from oriflux.security.network import client_ip
 from oriflux.security.secrets import decrypt_secret
-from oriflux.storage.redis_stream import publish_api_rows, publish_event
+from oriflux.storage.redis_stream import BufferFull, publish_api_rows, publish_event
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -73,22 +75,7 @@ def _locale(request: Request) -> str:
     return first.split(";")[0].strip()
 
 
-def _client_ip(request: Request) -> str:
-    # Walk X-Forwarded-For from the RIGHT and return the first globally
-    # routable address. Everything to the right of the caller was appended
-    # by our own trusted hops (NPM, the products' first-party /of proxies —
-    # private/cluster addresses); leftmost values are attacker-controlled.
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        hops = [hop.strip() for hop in forwarded.split(",")]
-        for hop in reversed(hops):
-            try:
-                if ipaddress.ip_address(hop).is_global:
-                    return hop
-            except ValueError:
-                continue
-        return hops[-1]  # all private (dev/test): the nearest peer
-    return request.client.host if request.client else "unknown"
+_client_ip = client_ip
 
 
 def create_app(
@@ -104,9 +91,7 @@ def create_app(
     ) -> None:
         app.state.redis = redis_client
         app.state.session_factory = factory
-        app.state.resolver = IngestKeyResolver(
-            factory, cache_ttl_s=settings.api_key_cache_ttl_s
-        )
+        app.state.resolver = IngestKeyResolver(factory, cache_ttl_s=settings.api_key_cache_ttl_s)
         app.state.rate_limiter = RateLimiter(
             redis_client,
             per_key=settings.ingest_rate_limit_per_key,
@@ -135,6 +120,11 @@ def create_app(
             await engine.dispose()
 
     app = FastAPI(title="oriflux_ingest", lifespan=lifespan)
+    from oriflux.version import register_version
+
+    register_version(app)
+    app.state.settings = settings
+    app.add_middleware(RequestGuards, settings=settings)
     # Cross-origin collection from any instrumented site: auth is the Bearer
     # key (no cookies/credentials), so a wildcard origin is safe. Preflights
     # are cached a day to keep the per-pageview cost at one request.
@@ -145,6 +135,11 @@ def create_app(
         allow_headers=["Authorization", "Content-Type"],
         max_age=86400,
     )
+
+    @app.exception_handler(BufferFull)
+    async def buffer_full(request: Request, exc: BufferFull) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=503, headers={"Retry-After": "5"})
+
     # For test transports that skip lifespan, wire the injected boundaries anyway.
     if redis is not None and session_factory is not None:
         wire_state(app, redis, session_factory)
@@ -166,9 +161,7 @@ def create_app(
                     credentials.credentials
                 )
             except UnknownKey as exc:
-                raise HTTPException(
-                    status_code=401, detail="invalid or revoked API key"
-                ) from exc
+                raise HTTPException(status_code=401, detail="invalid or revoked API key") from exc
             except WrongScope as exc:
                 raise HTTPException(status_code=403, detail="key lacks ingest scope") from exc
             await limiter.check_key(resolved.key_id)
@@ -176,9 +169,7 @@ def create_app(
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         return resolved
 
-    async def _meter_quota(
-        request: Request, org_id: str, n: int, now: datetime
-    ) -> dict[str, str]:
+    async def _meter_quota(request: Request, org_id: str, n: int, now: datetime) -> dict[str, str]:
         """Count n events against the org's monthly quota (issue #60);
         429 with the quota headers once past limit × (1 + tolerance)."""
         if n <= 0:
@@ -208,8 +199,6 @@ def create_app(
             return {"tracked": False}
 
         now = datetime.now(tz=UTC)
-        if not isinstance(payload, IdentifyIn):  # identify stores no event row
-            response.headers.update(await _meter_quota(request, key.org_id, 1, now))
         # The IP lives only in these two local variables: resolved to geo and
         # hashed into the daily visitor id, then discarded (PRD §9).
         ip = _client_ip(request)
@@ -255,7 +244,12 @@ def create_app(
             event = EnrichedEvent.from_vital(payload, **enrichment)
         else:
             event = EnrichedEvent.from_custom_event(payload, **enrichment)
-        await publish_event(request.app.state.redis, event)
+        response.headers.update(await _meter_quota(request, key.org_id, 1, now))
+        try:
+            await publish_event(request.app.state.redis, event)
+        except BufferFull:
+            await request.app.state.quota.release(key.org_id, 1, now=now)
+            raise
         return {"event_id": str(event.event_id)}
 
     @app.post("/api/v1/api-metrics", status_code=202)
@@ -268,12 +262,9 @@ def create_app(
         """Aggregate payload from oriflux-sdk (§5.3). Each entry's caller IP
         is resolved to country/ASN here and discarded — ApiMinuteRow has no
         IP field, so nothing downstream can ever see the address."""
+        if key.source_type != SourceType.api:
+            raise HTTPException(status_code=403, detail="API metrics require an API source key")
         geo = request.app.state.geo
-        response.headers.update(
-            await _meter_quota(
-                request, key.org_id, len(payload.entries), datetime.now(tz=UTC)
-            )
-        )
         rows = [
             ApiMinuteRow.from_entry(
                 entry,
@@ -286,7 +277,13 @@ def create_app(
             for entry in payload.entries
         ]
         if rows:
-            await publish_api_rows(request.app.state.redis, rows)
+            now = datetime.now(tz=UTC)
+            response.headers.update(await _meter_quota(request, key.org_id, len(rows), now))
+            try:
+                await publish_api_rows(request.app.state.redis, rows)
+            except BufferFull:
+                await request.app.state.quota.release(key.org_id, len(rows), now=now)
+                raise
         return {"accepted": len(rows)}
 
     @app.post("/api/v1/connectors/{connector_id}/webhook", status_code=202)
@@ -306,23 +303,35 @@ def create_app(
             header = request.headers.get("stripe-signature", "")
             if not verify_stripe_signature(body, header, secret):
                 raise HTTPException(status_code=401, detail="invalid signature")
-            revenue = map_stripe_event(json.loads(body))
+            try:
+                revenue = map_stripe_event(json.loads(body))
+            except (KeyError, ValueError, TypeError) as exc:
+                raise HTTPException(status_code=422, detail="unsupported provider payload") from exc
         else:
             signature = request.headers.get("x-signature", "")
             if not verify_lemonsqueezy_signature(body, signature, secret):
                 raise HTTPException(status_code=401, detail="invalid signature")
-            revenue = map_lemonsqueezy_event(json.loads(body))
+            try:
+                revenue = map_lemonsqueezy_event(json.loads(body))
+            except (KeyError, ValueError, TypeError) as exc:
+                raise HTTPException(status_code=422, detail="unsupported provider payload") from exc
         if revenue is None:
             return {"ignored": True}
+        assert revenue.timestamp is not None
         event = EnrichedEvent(
-            event_id=revenue.event_id,
-            timestamp=datetime.now(tz=UTC),
+            event_id=uuid.uuid5(connector.id, str(revenue.event_id)),
+            timestamp=revenue.timestamp,
             org_id=str(connector.org_id),
             project_id=str(connector.project_id),
             source_type="api",
             event_name=revenue.name,
             value=revenue.amount,
-            props=revenue.props,
+            props={
+                **revenue.props,
+                "subscription": str(
+                    uuid.uuid5(connector.id, str(revenue.props.get("subscription", "")))
+                ),
+            },
         )
         await publish_event(request.app.state.redis, event)
         return {"event_id": str(event.event_id)}

@@ -43,7 +43,11 @@ ENV = {
 
 def _run(*args: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: PLW1510 — check passed per call
-        args, env={**os.environ, **ENV}, capture_output=True, text=True, **kwargs  # type: ignore[arg-type]
+        args,
+        env={**os.environ, **ENV},
+        capture_output=True,
+        text=True,
+        **kwargs,  # type: ignore[arg-type]
     )
 
 
@@ -57,8 +61,11 @@ def test_selfhost_compose_up_bootstrap() -> None:
         ("oriflux-smoke/oriflux-api:smoke", []),
         ("oriflux-smoke/oriflux-web:smoke", []),
     ):
-        context = REPO_ROOT / ("api" if "api" in image else "web")
-        build = _run("docker", "build", "-q", "-t", image, str(context), *extra)
+        context = REPO_ROOT / "api" if "api" in image else REPO_ROOT
+        dockerfile = context / "Dockerfile" if "api" in image else REPO_ROOT / "web/Dockerfile"
+        build = _run(
+            "docker", "build", "-q", "-t", image, "-f", str(dockerfile), str(context), *extra
+        )
         assert build.returncode == 0, f"build {image} failed:\n{build.stderr}"
 
     # ingest & workers derive from the api image with their own CMD, exactly
@@ -66,7 +73,7 @@ def test_selfhost_compose_up_bootstrap() -> None:
     for image, cmd in (
         (
             "oriflux-smoke/oriflux-ingest:smoke",
-            'CMD ["uvicorn", "oriflux.ingest.main:app", "--host", "0.0.0.0",'
+            'CMD ["uvicorn", "oriflux.ingest.main:app", "--no-proxy-headers", "--host", "0.0.0.0",'
             ' "--port", "8000", "--no-access-log"]',
         ),
         ("oriflux-smoke/oriflux-workers:smoke", 'CMD ["bash", "workers-entrypoint.sh"]'),
@@ -82,15 +89,34 @@ def test_selfhost_compose_up_bootstrap() -> None:
 
     try:
         up = _run(
-            "docker", "compose", "-f", str(COMPOSE_FILE), "-p", PROJECT,
-            "up", "-d", "--wait", "--wait-timeout", "240",
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE_FILE),
+            "-p",
+            PROJECT,
+            "up",
+            "-d",
+            "--wait",
+            "--wait-timeout",
+            "240",
         )
         assert up.returncode == 0, f"compose up failed:\n{up.stderr}"
 
         # --wait already gated on every healthcheck; bootstrap is the last leg
         bootstrap = _run(
-            "docker", "compose", "-f", str(COMPOSE_FILE), "-p", PROJECT,
-            "exec", "-T", "api", "python", "-m", "oriflux.bootstrap",
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE_FILE),
+            "-p",
+            PROJECT,
+            "exec",
+            "-T",
+            "api",
+            "python",
+            "-m",
+            "oriflux.bootstrap",
         )
         assert bootstrap.returncode == 0, f"bootstrap failed:\n{bootstrap.stderr}"
         out = bootstrap.stdout
@@ -101,8 +127,18 @@ def test_selfhost_compose_up_bootstrap() -> None:
 
         # idempotence: a second run creates nothing and reprints no key
         again = _run(
-            "docker", "compose", "-f", str(COMPOSE_FILE), "-p", PROJECT,
-            "exec", "-T", "api", "python", "-m", "oriflux.bootstrap",
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE_FILE),
+            "-p",
+            PROJECT,
+            "exec",
+            "-T",
+            "api",
+            "python",
+            "-m",
+            "oriflux.bootstrap",
         )
         assert again.returncode == 0
         assert "ofx_ing_" not in again.stdout

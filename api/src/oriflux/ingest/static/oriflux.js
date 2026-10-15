@@ -14,7 +14,7 @@
   var key = s.getAttribute("data-key");
   if (!key) return;
   var endpoint =
-    (s.getAttribute("data-endpoint") || "https://in.oriflux.sponge-theory.dev")
+    (s.getAttribute("data-endpoint") || (s.src && s.src.replace(/\/v1\/oriflux\.js(?:[?#].*)?$/, "")) || "https://in.oriflux.sponge-theory.dev")
       .replace(/\/+$/, "") + "/api/v1/events";
   var last;
   var uid = "";

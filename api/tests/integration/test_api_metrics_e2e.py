@@ -20,16 +20,28 @@ WORKLOAD = {
     "overflow_count": 0,
     "entries": [
         {
-            "endpoint": "/known/{id}", "method": "GET", "status_code": 200,
-            "consumer": "acme", "ip": "81.2.69.142", "count": 95,
-            "bytes_in": 950, "bytes_out": 9500,
-            "latency_ms": {"10": 50, "100": 45}, "overflow": False,
+            "endpoint": "/known/{id}",
+            "method": "GET",
+            "status_code": 200,
+            "consumer": "acme",
+            "ip": "81.2.69.142",
+            "count": 95,
+            "bytes_in": 950,
+            "bytes_out": 9500,
+            "latency_ms": {"10": 50, "100": 45},
+            "overflow": False,
         },
         {
-            "endpoint": "/known/{id}", "method": "GET", "status_code": 500,
-            "consumer": "acme", "ip": "81.2.69.142", "count": 5,
-            "bytes_in": 50, "bytes_out": 100,
-            "latency_ms": {"1000": 5}, "overflow": False,
+            "endpoint": "/known/{id}",
+            "method": "GET",
+            "status_code": 500,
+            "consumer": "acme",
+            "ip": "81.2.69.142",
+            "count": 5,
+            "bytes_in": 50,
+            "bytes_out": 100,
+            "latency_ms": {"1000": 5},
+            "overflow": False,
         },
     ],
 }
@@ -39,8 +51,10 @@ def query(read_key: str, **payload: Any) -> list[dict[str, Any]]:
     now = datetime.now(tz=UTC)
     payload.setdefault(
         "period",
-        {"start": (now - timedelta(days=1)).isoformat(),
-         "end": (now + timedelta(days=1)).isoformat()},
+        {
+            "start": (now - timedelta(days=1)).isoformat(),
+            "end": (now + timedelta(days=1)).isoformat(),
+        },
     )
     response = httpx.post(
         f"{API_URL}/api/v1/query",
@@ -57,7 +71,7 @@ class TestKnownWorkload:
         posted = httpx.post(
             f"{INGEST_URL}/api/v1/api-metrics",
             json=WORKLOAD,
-            headers={"Authorization": f"Bearer {tenant.ingest_key}"},
+            headers={"Authorization": f"Bearer {tenant.api_ingest_key}"},
             timeout=5,
         )
         assert posted.status_code == 202, posted.text
@@ -76,9 +90,7 @@ class TestKnownWorkload:
         assert query(tenant.read_key, metric="api_latency_p95")[0]["value"] == 100.0
         assert query(tenant.read_key, metric="api_latency_p99")[0]["value"] == 1000.0
 
-        by_endpoint = query(
-            tenant.read_key, metric="api_latency_p95", dimensions=["endpoint"]
-        )
+        by_endpoint = query(tenant.read_key, metric="api_latency_p95", dimensions=["endpoint"])
         assert by_endpoint == [{"endpoint": "/known/{id}", "value": 100.0}]
 
         by_country = {

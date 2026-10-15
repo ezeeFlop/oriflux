@@ -1,6 +1,6 @@
 {
   "name": "oriflux-node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Oriflux API analytics middleware for Node/Express \u2014 client-side 60s aggregation, fire-and-forget",
   "license": "MIT",
   "type": "module",
@@ -10,12 +10,16 @@
     ".": "./dist/index.js"
   },
   "files": [
-    "dist",
-    "README.md"
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "!dist/**/*.test.*",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --test \"dist/**/*.test.js\""
+    "test": "tsc && node --test \"dist/**/*.test.js\"",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -30,5 +34,14 @@
     "express": {
       "optional": true
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezeeFlop/oriflux.git",
+    "directory": "sdk/node"
+  },
+  "homepage": "https://oriflux.sponge-theory.dev",
+  "bugs": {
+    "url": "https://github.com/ezeeFlop/oriflux/issues"
   }
 }

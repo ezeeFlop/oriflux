@@ -28,6 +28,10 @@
 version: "3.8"
 
 x-oriflux-env: &oriflux-env
+  # Trust only these proxy tasks, including both nginx interfaces. DNS refresh
+  # follows rolling task IP changes; other containers on webfacing are not trusted.
+  ORIFLUX_TRUSTED_PROXY_HOSTS: ${ORIFLUX_TRUSTED_PROXY_HOSTS:-tasks.oriflux_web.oriflux_oriflux,tasks.oriflux_web.webfacing,tasks.proxy-ssl_app.webfacing}
+  ORIFLUX_TRUSTED_PROXY_CIDRS: ${ORIFLUX_TRUSTED_PROXY_CIDRS:-}
   PYTHONDONTWRITEBYTECODE: "1"
   PYTHONUNBUFFERED: "1"
   ORIFLUX_REDIS_URL: redis://oriflux_redis:6379/0
@@ -93,7 +97,7 @@ services:
   # ── Stateless app services (multi-arch image: any node) ────────────────
   ingest:
     image: registry.sponge-theory.dev/oriflux-api:${TAG:-latest}
-    command: ["uvicorn", "oriflux.ingest.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    command: ["uvicorn", "oriflux.ingest.main:app", "--no-proxy-headers", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment: *oriflux-env
     healthcheck: *healthz
     volumes:
@@ -118,7 +122,7 @@ services:
 
   api:
     image: registry.sponge-theory.dev/oriflux-api:${TAG:-latest}
-    command: ["uvicorn", "oriflux.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "oriflux.api.main:app", "--no-proxy-headers", "--host", "0.0.0.0", "--port", "8000"]
     environment: *oriflux-env
     healthcheck: *healthz
     networks:
