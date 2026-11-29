@@ -49,10 +49,16 @@ async def _ensure_source(
     session: AsyncSession, project: Project, source_type: SourceType, name: str
 ) -> Source:
     source = (
-        await session.execute(
-            select(Source).where(Source.project_id == project.id, Source.type == source_type)
+        (
+            await session.execute(
+                select(Source)
+                .where(Source.project_id == project.id, Source.type == source_type)
+                .order_by(Source.created_at)
+            )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     if source is None:
         source = Source(project_id=project.id, type=source_type, name=name)
         session.add(source)
@@ -67,14 +73,18 @@ async def _ensure_ingest_key(
     for a freshly-minted key, or None if a non-revoked key already exists
     (existing plaintext is not retrievable)."""
     existing = (
-        await session.execute(
-            select(ApiKey).where(
-                ApiKey.source_id == source.id,
-                ApiKey.scope == KeyScope.ingest,
-                ApiKey.revoked_at.is_(None),
+        (
+            await session.execute(
+                select(ApiKey).where(
+                    ApiKey.source_id == source.id,
+                    ApiKey.scope == KeyScope.ingest,
+                    ApiKey.revoked_at.is_(None),
+                )
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     if existing is not None:
         return None
     key, plaintext = build_api_key(

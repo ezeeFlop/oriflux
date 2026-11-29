@@ -8,7 +8,10 @@ cannot administer, an owner can.
 import uuid as _uuid
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from oriflux.api.main import create_app
+from oriflux.config import Settings
 from tests.unit.conftest import login
 
 
@@ -151,7 +154,7 @@ class TestAdminListing:
         self, api_client: httpx.AsyncClient
     ) -> None:
         owner = await login(api_client, "alice")
-        org_id, _, source_id = await create_org_chain(api_client, owner)
+        org_id, project_id, source_id = await create_org_chain(api_client, owner)
         ingest = await api_client.post(
             f"/api/v1/sources/{source_id}/keys", json={"name": "site"}, headers=owner
         )
@@ -168,6 +171,10 @@ class TestAdminListing:
         ingest_row = keys[ingest.json()["id"]]
         assert ingest_row["scope"] == "ingest"
         assert ingest_row["source_id"] == source_id
+        # an ingest key writes into its source's project only: list it as such,
+        # never as an org-wide ("all projects") key
+        assert ingest_row["project_id"] == project_id
+        assert keys[read.json()["id"]]["project_id"] is None
         assert ingest_row["key_prefix"] == ingest.json()["key_prefix"]
         assert ingest_row["revoked"] is False
         # the plaintext and the hash must never appear in a listing
@@ -306,3 +313,21 @@ class TestUsage:
         assert body["monthly_events"] is None
         assert body["pct"] is None
         assert body["used"] == 0
+
+
+class TestRuntimeConfig:
+    async def test_snippets_default_to_the_same_origin_ingest_path(
+        self, api_client: httpx.AsyncClient
+    ) -> None:
+        config = await api_client.get("/api/v1/config")
+        assert config.json()["ingest_path"] == "/ingest"
+
+    async def test_a_hosted_instance_can_advertise_its_central_ingest_domain(
+        self, db_sessionmaker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        settings = Settings(public_ingest_url="https://in.example.test")
+        app = create_app(settings=settings, session_factory=db_sessionmaker)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:
+            config = await client.get("/api/v1/config")
+        assert config.json()["ingest_path"] == "https://in.example.test"

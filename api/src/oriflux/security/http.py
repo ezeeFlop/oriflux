@@ -20,6 +20,21 @@ class RequestGuards:
         self.settings = settings
         self.analytics = analytics
         self.slots = asyncio.Semaphore(settings.query_max_concurrent)
+        self.queued = 0
+
+    async def _acquire_slot(self) -> bool:
+        """Wait for an analytical slot; False when the queue is full or slow."""
+        if self.slots.locked() and self.queued >= self.settings.query_max_queued:
+            return False
+        self.queued += 1
+        try:
+            async with asyncio.timeout(self.settings.query_queue_timeout_s):
+                await self.slots.acquire()
+        except TimeoutError:
+            return False
+        finally:
+            self.queued -= 1
+        return True
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -79,15 +94,14 @@ class RequestGuards:
                 return messages.pop(0) if messages else await receive()
 
             if self.analytics and request.method == "POST" and request.url.path != "/mcp":
-                if self.slots.locked():
+                acquired = await self._acquire_slot()
+                if not acquired:
                     await JSONResponse(
                         {"detail": "too many concurrent requests"},
                         429,
                         headers={"Retry-After": "1"},
                     )(scope, replay, send)
                     return
-                await self.slots.acquire()
-                acquired = True
             await self.app(scope, replay, send)
         finally:
             if acquired:

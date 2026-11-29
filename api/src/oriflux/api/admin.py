@@ -237,15 +237,16 @@ async def list_org_keys(
     session: AsyncSession = Depends(get_session),
 ) -> list[KeyOut]:
     await require_role(session, user, org_id, Role.admin)
+    # ingest keys carry no project_id of their own: their boundary is the
+    # source's project, so report that one (not "all projects")
     keys = (
-        (
-            await session.execute(
-                select(ApiKey).where(ApiKey.org_id == org_id).order_by(ApiKey.created_at)
-            )
+        await session.execute(
+            select(ApiKey, Source.project_id)
+            .outerjoin(Source, Source.id == ApiKey.source_id)
+            .where(ApiKey.org_id == org_id)
+            .order_by(ApiKey.created_at)
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     return [
         KeyOut(
             id=str(k.id),
@@ -255,12 +256,12 @@ async def list_org_keys(
             source_id=str(k.source_id) if k.source_id is not None else None,
             revoked=k.revoked_at is not None,
             created_at=k.created_at,
-            project_id=str(k.project_id) if k.project_id else None,
+            project_id=str(project_id) if (project_id := source_project or k.project_id) else None,
             expires_at=k.expires_at,
             last_used_at=k.last_used_at,
             allowed_operations=k.allowed_operations,
         )
-        for k in keys
+        for k, source_project in keys
     ]
 
 

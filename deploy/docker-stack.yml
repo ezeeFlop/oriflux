@@ -45,6 +45,9 @@ x-oriflux-env: &oriflux-env
   ORIFLUX_GOOGLE_CLIENT_ID: ${ORIFLUX_GOOGLE_CLIENT_ID:-1031899381936-8g3t4qvikt248nfe76lm5kmcs39ahesq.apps.googleusercontent.com}
   # dashboard host — Stripe checkout/portal return here (app.*, not the landing)
   ORIFLUX_WEB_BASE_URL: ${ORIFLUX_WEB_BASE_URL:-https://app.oriflux.sponge-theory.dev}
+  # ingest base URL shown in the dashboard's snippets (central domain, PRD §5.1;
+  # the /ingest nginx path would log visitor IPs in the dashboard's access log)
+  ORIFLUX_PUBLIC_INGEST_URL: ${ORIFLUX_PUBLIC_INGEST_URL:-https://in.oriflux.sponge-theory.dev}
   ORIFLUX_GEOIP_DIR: /var/lib/oriflux/geoip
   ORIFLUX_GEOIP_PROVIDER: ${ORIFLUX_GEOIP_PROVIDER:-dbip}  # dbip (keyless) | maxmind (needs key)
   ORIFLUX_MAXMIND_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:-}  # only used by the maxmind provider

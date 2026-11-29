@@ -101,7 +101,7 @@ async def me(
 async def public_config(settings: Settings = Depends(get_settings_dep)) -> dict[str, str]:
     return {
         "google_client_id": settings.google_client_id,
-        "ingest_path": "/ingest",
+        "ingest_path": settings.public_ingest_url,
         "mcp_path": "/mcp",
     }
 

@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     dashboard_rate_limit_per_session: int = 600
     query_rate_limit_per_ip: int = 600
     query_max_concurrent: int = 4
+    # one dashboard screen fires ~25 queries at once: the excess waits for a
+    # slot; both bounds keep the wait (and the buffered bodies) finite
+    query_max_queued: int = 100
+    query_queue_timeout_s: float = 15
+    # ingest base URL written into the dashboard's snippets: the same-origin
+    # nginx path by default (self-host), the central domain on a hosted instance
+    public_ingest_url: str = "/ingest"
     request_max_bytes: int = 2_000_000
 
     redis_url: str = "redis://localhost:6379/0"

@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from oriflux.add_product import ProductKeys, ensure_product
-from oriflux.bootstrap import _get_or_create_org
+from oriflux.bootstrap import _ensure_projects, _get_or_create_org
 from oriflux.db.models import ApiKey, KeyScope, Project, Source, SourceType
+from oriflux.security.keys import build_api_key
 
 
 async def _run(factory: async_sessionmaker[AsyncSession], slug: str, name: str) -> ProductKeys:
@@ -63,3 +64,40 @@ class TestEnsureProduct:
                 .all()
             )
             assert len(ingest) == 2  # not 4
+
+    async def test_rerun_survives_a_source_holding_two_active_keys(
+        self, db_sessionmaker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        # rotation: a new key is issued from the dashboard before the old one
+        # is revoked
+        await _run(db_sessionmaker, "neodicta", "NeoDicta")
+        async with db_sessionmaker() as session:
+            web = (
+                await session.execute(select(Source).where(Source.type == SourceType.web))
+            ).scalar_one()
+            org = await _get_or_create_org(session)
+            extra, _ = build_api_key(org_id=org.id, scope=KeyScope.ingest, source_id=web.id)
+            session.add(extra)
+            session.add(Source(project_id=web.project_id, type=SourceType.web, name="docs site"))
+            await session.commit()
+        again = await _run(db_sessionmaker, "neodicta", "NeoDicta")
+        assert again.web_key is None and again.api_key is None
+
+
+class TestBootstrapRerun:
+    async def test_survives_a_project_holding_two_web_sources(
+        self, db_sessionmaker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        # same rule as onboarding: the dashboard lets an admin add sources
+        async with db_sessionmaker() as session:
+            org = await _get_or_create_org(session)
+            await _ensure_projects(session, org)
+            web = (
+                (await session.execute(select(Source).where(Source.type == SourceType.web)))
+                .scalars()
+                .first()
+            )
+            assert web is not None
+            session.add(Source(project_id=web.project_id, type=SourceType.web, name="docs"))
+            await session.flush()
+            await _ensure_projects(session, org)

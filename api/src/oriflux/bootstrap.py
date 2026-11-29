@@ -78,14 +78,18 @@ async def _ensure_owner(session: AsyncSession, org: Organization) -> None:
 
 async def _ensure_source_key(session: AsyncSession, org: Organization, source: Source) -> None:
     existing = (
-        await session.execute(
-            select(ApiKey).where(
-                ApiKey.source_id == source.id,
-                ApiKey.name == BOOTSTRAP_KEY_NAME,
-                ApiKey.revoked_at.is_(None),
+        (
+            await session.execute(
+                select(ApiKey).where(
+                    ApiKey.source_id == source.id,
+                    ApiKey.name == BOOTSTRAP_KEY_NAME,
+                    ApiKey.revoked_at.is_(None),
+                )
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     if existing is not None:
         return
     key, plaintext = build_api_key(
@@ -109,12 +113,16 @@ async def _ensure_projects(session: AsyncSession, org: Organization) -> None:
             print(f"created project {slug}")
         for source_type in (SourceType.web, SourceType.api):
             source = (
-                await session.execute(
-                    select(Source).where(
-                        Source.project_id == project.id, Source.type == source_type
+                (
+                    await session.execute(
+                        select(Source)
+                        .where(Source.project_id == project.id, Source.type == source_type)
+                        .order_by(Source.created_at)
                     )
                 )
-            ).scalar_one_or_none()
+                .scalars()
+                .first()
+            )
             if source is None:
                 source = Source(
                     project_id=project.id, type=source_type, name=f"{name} ({source_type})"
