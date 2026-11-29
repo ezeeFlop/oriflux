@@ -5,11 +5,15 @@ from numbers already computed — and every insight stores its numbers
 and the query object that produced them (auditability).
 """
 
+import json
 from datetime import UTC, datetime
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from oriflux.ai.gateway import AiGateway
+from oriflux.config import Settings
 from oriflux.db.models import Insight, Organization, Project
 from oriflux.workers.insight_job import run_insights
 from oriflux.workers.insights import detect_findings
@@ -62,6 +66,41 @@ async def seed(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
 
 
 class TestRunInsights:
+    async def test_insight_prose_through_gateway_with_strict_system_template(
+        self, db_sessionmaker: async_sessionmaker[AsyncSession]
+    ) -> None:
+        await seed(db_sessionmaker)
+        rejected: list[str] = []
+        prose = "Les visiteurs ont doublé (300 vs 150)."
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            messages = json.loads(request.content)["messages"]
+            if any(msg["role"] == "system" for msg in messages[1:]):
+                error = "System message must be at the beginning."
+                rejected.append(error)
+                return httpx.Response(400, json={"message": error, "type": "BadRequest"})
+            assert "Write ONE short sentence (French)" in messages[0]["content"]
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"role": "assistant", "content": prose}}],
+                    "usage": {"prompt_tokens": 120, "completion_tokens": 30},
+                },
+            )
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler), base_url="http://spt-models"
+        ) as client:
+            gateway = AiGateway(
+                Settings(spt_models_url="http://spt-models"), db_sessionmaker, client=client
+            )
+            assert await run_insights(db_sessionmaker, SeriesExecutor(), gateway, now=NOW) == 1
+        assert not rejected, rejected
+        async with db_sessionmaker() as session:
+            [insight] = (await session.scalars(select(Insight))).all()
+        assert insight.text == prose
+        assert insight.numbers["current"] == 300
+
     async def test_findings_become_persisted_insights_with_numbers(
         self, db_sessionmaker: async_sessionmaker[AsyncSession]
     ) -> None:
