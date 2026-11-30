@@ -109,6 +109,10 @@ services:
       - webfacing
       - oriflux
     deploy:
+      # DNS round robin: through a VIP, IPVS rewrites the source to the node's
+      # lb endpoint, which is not a trusted proxy, and the client IP is lost
+      # (geo/ASN empty 2026-10-15 → 2026-11-30). Never trust that endpoint.
+      endpoint_mode: dnsrr
       replicas: ${INGEST_REPLICAS:-1}
       resources:
         limits: { cpus: "0.50", memory: 512M }
@@ -132,6 +136,10 @@ services:
       - webfacing
       - oriflux
     deploy:
+      # DNS round robin: through a VIP, IPVS rewrites the source to the node's
+      # lb endpoint, which is not a trusted proxy, and the client IP is lost
+      # (geo/ASN empty 2026-10-15 → 2026-11-30). Never trust that endpoint.
+      endpoint_mode: dnsrr
       replicas: ${API_REPLICAS:-1}
       resources:
         limits: { cpus: "0.50", memory: 512M }
@@ -179,6 +187,10 @@ services:
       - webfacing
       - oriflux
     deploy:
+      # DNS round robin: through a VIP, IPVS rewrites the source to the node's
+      # lb endpoint, which is not a trusted proxy, and the client IP is lost
+      # (geo/ASN empty 2026-10-15 → 2026-11-30). Never trust that endpoint.
+      endpoint_mode: dnsrr
       replicas: 1
       resources:
         limits: { cpus: "0.25", memory: 128M }
