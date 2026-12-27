@@ -34,15 +34,30 @@ The Oriflux instance configured in this plugin is `${user_config.base_url}`.
 
 **Ingest endpoint.** `GET ${user_config.base_url}/api/v1/config` returns `ingest_path`, without authentication. An absolute URL is the endpoint. A relative path must be resolved against the public dashboard URL: confirm that URL with the user. The hosted instance uses `https://in.oriflux.sponge-theory.dev`. Call the result `<ingest>` below.
 
-**Project and keys.** Call `list_projects` to see whether the project exists. This plugin's key only reads: it cannot create a project or a key. Ask the user to do it in the dashboard, signed in as an administrator:
+**Project and keys.** Call `get_context`, then `list_projects`. If a project looks like this product under another slug, ask before creating a second one.
+
+**With an administration key** (`scope` is `admin`, and the `prepare_product` tool is listed), do it yourself:
+
+1. Call `prepare_product` with the slug, the display name and the surfaces detected in step 1 (`web`, `api` or both). It creates what is missing, reuses what exists, and returns a `claim`: a code that works once, for ten minutes. It is not a key.
+2. If a source has `active_keys` above zero, the product may already be sending data. Ask the user before going on: redeeming adds a new key and leaves the old one valid. A claim that is not redeemed leaves nothing behind.
+3. Choose an env file that git ignores, next to where the project reads its local variables, and redeem the claim into it:
+
+   ```sh
+   printf %s '<claim>' | bash "${CLAUDE_SKILL_DIR}/scripts/claim-keys.sh" --api "${user_config.base_url}" --env-file path/to/.env
+   ```
+
+   Add `--web-prefix VITE_` (or `NEXT_PUBLIC_`) when the front end only reads prefixed variables. The script checks the file before spending the claim, and prints variable names, never values. `--replace` overwrites existing Oriflux keys for the claimed surfaces: use it only if the user agrees.
+4. Do not open that file afterwards: the keys would enter the conversation. For production, the user copies the values from it into their secret store.
+
+**With a read key**, or on an instance that does not have `prepare_product` yet, the user creates them in the dashboard, signed in as an administrator:
 
 1. Organization settings → Projects: create the project.
 2. Add one source per surface: type **web** for the site, type **api** for the backend.
 3. On each source, issue an ingest key (`ofx_ing_…`). It is shown once: store it directly in the product's secret store or git-ignored env file.
 
-On a self-hosted instance, the operator can instead run `python -m oriflux.add_product <slug> "<Name>"` in the `api` container. It adds the project to the instance's bootstrap organization and prints both keys once. The `ORIFLUX_ENDPOINT` it prints is the hosted one: replace it with `<ingest>`.
+Tell them the alternative: an administration key (Organization settings → API keys, scope Administration), entered with `/plugin configure oriflux@sponge-theory`, lets you do these steps. On a self-hosted instance, the operator can also run `python -m oriflux.add_product <slug> "<Name>"` in the `api` container; the `ORIFLUX_ENDPOINT` it prints is the hosted one, so replace it with `<ingest>`.
 
-You do not need the keys to write the code. Continue while the user creates them.
+You do not need the keys to write the code.
 
 ## 3. Instrument
 
@@ -84,7 +99,7 @@ After the deployment, and only then:
 
 1. `list_projects` for the project id.
 2. `query_metrics` over the last 60 minutes, filtered on `project_id`: `pageviews` for the web, `api_requests` for the backend. The SDKs send one batch per minute, so wait two minutes after the first API call.
-3. If the read key does not cover the project or the operation, ask the user to look at the project's Live view instead.
+3. If the key does not cover the project or the operation, ask the user to look at the project's Live view instead.
 
 Report the numbers returned. Do not declare success without at least one event per instrumented surface. If nothing arrives:
 

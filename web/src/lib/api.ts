@@ -141,7 +141,7 @@ export interface IssuedKey {
   id: string;
   key: string;
   key_prefix: string;
-  scope: "ingest" | "read" | "annotate";
+  scope: "ingest" | "read" | "annotate" | "admin";
   name: string;
 }
 
@@ -151,7 +151,7 @@ export interface ApiKeyRow {
   last_used_at: string | null;
   allowed_operations: string[] | null;
   id: string;
-  scope: "ingest" | "read" | "annotate";
+  scope: "ingest" | "read" | "annotate" | "admin";
   name: string;
   key_prefix: string;
   source_id: string | null;
@@ -175,6 +175,13 @@ export function issueReadKey(orgId: string, name: string, scope: { project_id?: 
 
 export function issueAnnotationKey(projectId: string, name: string, expires_in_days: number): Promise<IssuedKey> {
   return apiFetch<IssuedKey>(`/api/v1/projects/${projectId}/annotation-keys`, {
+    method: "POST", body: JSON.stringify({ name, expires_in_days }),
+  });
+}
+
+/** Reads, and onboards products from an agent: org-wide, always expiring. */
+export function issueAdminKey(orgId: string, name: string, expires_in_days: number): Promise<IssuedKey> {
+  return apiFetch<IssuedKey>(`/api/v1/orgs/${orgId}/admin-keys`, {
     method: "POST", body: JSON.stringify({ name, expires_in_days }),
   });
 }

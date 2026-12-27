@@ -21,7 +21,7 @@ cd ../web && npm install && npm run dev     # dashboard dev server (proxies /api
 cd ../sdk/python && uv run pytest           # oriflux-sdk (separate uv project)
 ```
 
-Dev tenancy: `docker compose exec api python -m oriflux.bootstrap` seeds the Sponge Theory org + pilot projects and prints the API keys once (idempotent). Keys are `ofx_ing_*` (per source) / `ofx_read_*` (org-wide), stored as sha256 hashes in PostgreSQL.
+Dev tenancy: `docker compose exec api python -m oriflux.bootstrap` seeds the Sponge Theory org + pilot projects and prints the API keys once (idempotent). Keys are `ofx_ing_*` (per source) / `ofx_read_*` (org-wide) / `ofx_ann_*` (annotations, per project) / `ofx_adm_*` (org-wide: reads, and onboards products through `prepare_product` — ingest keys never appear in an MCP result, a single-use claim is redeemed by the plugin script), stored as sha256 hashes in PostgreSQL.
 
 ## Repo layout (decided)
 

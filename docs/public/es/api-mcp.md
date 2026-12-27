@@ -22,6 +22,6 @@ url = "https://api.oriflux.sponge-theory.dev/mcp"
 bearer_token_env_var = "ORIFLUX_READ_KEY"
 ```
 
-Claude Code: `/plugin install oriflux --marketplace ezeeFlop/claude-plugins`, con la clave en un campo sensible. Desde el repositorio de un producto, `/oriflux:onboard` añade la instrumentación web y API en una rama. Claude Desktop: extensión local `mcp/mcpb/oriflux-0.2.0.mcpb`, Node ≥ 22.13. VS Code: utiliza `inputs` con `password: true`.
+Claude Code: `/plugin install oriflux --marketplace ezeeFlop/claude-plugins`, con la clave en un campo sensible. Desde el repositorio de un producto, `/oriflux:onboard` añade la instrumentación web y API en una rama; con una clave de administración (`ofx_adm_…`), también crea el proyecto, sus fuentes y sus claves de ingesta, escritas en tu archivo `.env` sin pasar por la conversación. Claude Desktop: extensión local `mcp/mcpb/oriflux-0.2.0.mcpb`, Node ≥ 22.13. VS Code: utiliza `inputs` con `password: true`.
 
 [Guía completa y configuración específica por cliente](https://github.com/ezeeFlop/oriflux/blob/main/docs/mcp.md).

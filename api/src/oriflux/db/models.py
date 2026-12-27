@@ -51,6 +51,7 @@ class KeyScope(enum.StrEnum):
     ingest = "ingest"
     read = "read"
     annotate = "annotate"
+    admin = "admin"  # reads, and onboards products (project, sources, ingest keys)
 
 
 class Plan(Base):

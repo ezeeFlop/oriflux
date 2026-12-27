@@ -14,7 +14,12 @@ from datetime import UTC, datetime
 
 from oriflux.db.models import ApiKey, KeyScope
 
-_PREFIXES = {KeyScope.ingest: "ofx_ing_", KeyScope.read: "ofx_read_", KeyScope.annotate: "ofx_ann_"}
+_PREFIXES = {
+    KeyScope.ingest: "ofx_ing_",
+    KeyScope.read: "ofx_read_",
+    KeyScope.annotate: "ofx_ann_",
+    KeyScope.admin: "ofx_adm_",
+}
 
 
 @dataclass(frozen=True)

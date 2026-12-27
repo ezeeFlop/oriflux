@@ -29,10 +29,10 @@ from oriflux.db.models import (
     ApiKey,
     KeyScope,
     Organization,
-    Project,
     Source,
     SourceType,
 )
+from oriflux.provisioning import ensure_project, ensure_source
 from oriflux.security.keys import build_api_key
 
 INGEST_ENDPOINT = "https://in.oriflux.sponge-theory.dev"
@@ -43,27 +43,6 @@ ONBOARD_KEY_NAME = "onboard"
 class ProductKeys:
     api_key: str | None
     web_key: str | None
-
-
-async def _ensure_source(
-    session: AsyncSession, project: Project, source_type: SourceType, name: str
-) -> Source:
-    source = (
-        (
-            await session.execute(
-                select(Source)
-                .where(Source.project_id == project.id, Source.type == source_type)
-                .order_by(Source.created_at)
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if source is None:
-        source = Source(project_id=project.id, type=source_type, name=name)
-        session.add(source)
-        await session.flush()
-    return source
 
 
 async def _ensure_ingest_key(
@@ -97,15 +76,9 @@ async def _ensure_ingest_key(
 async def ensure_product(
     session: AsyncSession, org: Organization, slug: str, name: str
 ) -> ProductKeys:
-    project = (
-        await session.execute(select(Project).where(Project.org_id == org.id, Project.slug == slug))
-    ).scalar_one_or_none()
-    if project is None:
-        project = Project(org_id=org.id, slug=slug, name=name)
-        session.add(project)
-        await session.flush()
-    web = await _ensure_source(session, project, SourceType.web, f"{name} (web)")
-    api = await _ensure_source(session, project, SourceType.api, f"{name} (api)")
+    project, _ = await ensure_project(session, org.id, slug, name)
+    web, _ = await ensure_source(session, project, SourceType.web, f"{name} (web)")
+    api, _ = await ensure_source(session, project, SourceType.api, f"{name} (api)")
     web_key = await _ensure_ingest_key(session, org, web)
     api_key = await _ensure_ingest_key(session, org, api)
     return ProductKeys(api_key=api_key, web_key=web_key)

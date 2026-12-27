@@ -1,6 +1,6 @@
 [project]
 name = "oriflux"
-version = "0.2.0"
+version = "0.3.0"
 description = "Oriflux — unified analytics platform for the Sponge Theory ecosystem (ingest, api, workers)"
 requires-python = ">=3.11"
 dependencies = [

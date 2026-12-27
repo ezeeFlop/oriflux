@@ -57,7 +57,8 @@
     "scope": {
       "ingest": "Ingesta",
       "read": "Lectura",
-      "annotate": "Anotaciones de despliegue"
+      "annotate": "Anotaciones de despliegue",
+      "admin": "Administración"
     },
     "type": {
       "web": "Web",
@@ -66,11 +67,11 @@
     },
     "mcp": {
       "title": "Conectar con Claude",
-      "intro": "Conecta Oriflux con Claude Code, Claude Desktop y tus agentes, en solo lectura. Emite antes una clave de lectura arriba.",
+      "intro": "Conecta Oriflux con Claude Code, Claude Desktop y tus agentes. Emite antes una clave arriba: de lectura para consultar tus analíticas, de administración para incorporar también tus productos desde Claude Code.",
       "endpointLabel": "Punto de acceso MCP",
       "copyEndpoint": "Copiar el punto de acceso",
       "pluginLabel": "Claude Code — instalación en un clic",
-      "pluginHint": "Pega estos dos comandos en Claude Code y luego introduce tu clave de lectura al instalar.",
+      "pluginHint": "Pega estos dos comandos en Claude Code y luego introduce tu clave al instalar.",
       "copyCommands": "Copiar los comandos",
       "manualLabel": "Otros clientes y Claude Desktop",
       "manualHint": "Para cualquier cliente MCP: este bloque mcpServers, con tu propia clave. Claude Desktop: instala el paquete .mcpb o añade un conector personalizado que apunte a este punto de acceso.",
@@ -131,6 +132,8 @@
     "expires": "Caduca",
     "lastUsed": "Último uso",
     "issueAnnotationKey": "Crear clave de anotación",
+    "issueAdminKey": "Emitir clave de administración",
+    "adminKeyHint": "Para incorporar tus productos desde Claude Code: esta clave lee todos los proyectos y crea proyectos, fuentes y claves de ingesta. No elimina nada ni gestiona miembros, facturación u otras claves. Revócala en cuanto deje de ser necesaria.",
     "agentPrivacy": "Los resultados se transmiten al cliente y al modelo del agente conectado. Limita el proyecto, las operaciones y la duración. Ask consume el presupuesto de IA de la organización."
   },
   "footer": {

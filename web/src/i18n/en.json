@@ -57,7 +57,8 @@
     "scope": {
       "ingest": "Ingest",
       "read": "Read",
-      "annotate": "Deployment annotations"
+      "annotate": "Deployment annotations",
+      "admin": "Administration"
     },
     "type": {
       "web": "Web",
@@ -66,11 +67,11 @@
     },
     "mcp": {
       "title": "Connect to Claude",
-      "intro": "Wire Oriflux into Claude Code, Claude Desktop and your agents, read-only. Issue a read key above first.",
+      "intro": "Wire Oriflux into Claude Code, Claude Desktop and your agents. Issue a key above first: a read key to consult your analytics, an administration key to also onboard your products from Claude Code.",
       "endpointLabel": "MCP endpoint",
       "copyEndpoint": "Copy the endpoint",
       "pluginLabel": "Claude Code — one-click install",
-      "pluginHint": "Paste these two commands into Claude Code, then enter your read key at install time.",
+      "pluginHint": "Paste these two commands into Claude Code, then enter your key at install time.",
       "copyCommands": "Copy the commands",
       "manualLabel": "Other clients & Claude Desktop",
       "manualHint": "For any MCP client: this mcpServers block, with your own key in place. Claude Desktop: install the .mcpb bundle, or add a custom connector pointing at this endpoint.",
@@ -131,6 +132,8 @@
     "expires": "Expires",
     "lastUsed": "Last used",
     "issueAnnotationKey": "Create annotation key",
+    "issueAdminKey": "Issue administration key",
+    "adminKeyHint": "To onboard your products from Claude Code: this key reads every project, and creates projects, sources and ingest keys. It deletes nothing and does not manage members, billing or other keys. Revoke it as soon as it is no longer needed.",
     "agentPrivacy": "Results are shared with the connected agent client and model. Limit the project, operations and lifetime. Ask uses the organization AI budget."
   },
   "footer": {

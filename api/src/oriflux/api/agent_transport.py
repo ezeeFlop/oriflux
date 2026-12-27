@@ -18,7 +18,7 @@ from oriflux.security.keys import hash_api_key, key_is_active
 async def require_agent_key(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_session),
-) -> None:
+) -> ApiKey:
     if credentials is None:
         raise HTTPException(status_code=401, detail="missing agent key")
     key = await session.scalar(
@@ -26,8 +26,9 @@ async def require_agent_key(
     )
     if key is None or not key_is_active(key):
         raise HTTPException(status_code=401, detail="invalid agent key")
-    if key.scope not in {KeyScope.read, KeyScope.annotate}:
+    if key.scope not in {KeyScope.read, KeyScope.annotate, KeyScope.admin}:
         raise HTTPException(status_code=403, detail="agent key scope required")
+    return key
 
 
 class AgentResponse(Response):
