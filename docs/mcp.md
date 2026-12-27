@@ -43,7 +43,9 @@ Fournir `ORIFLUX_READ_KEY` au processus Codex depuis le gestionnaire de secrets 
 
 ## Claude Code
 
-Le plugin `mcp/claude_code_plugin` utilise une connexion HTTP native et `userConfig` : renseigner l’URL de l’instance et la clé de lecture dans le formulaire de configuration. Le champ secret est déclaré `sensitive`. Les versions du client doivent prendre en charge ce mécanisme ; voir la [référence officielle des plugins](https://code.claude.com/docs/en/plugins-reference). Le dépôt contient le plugin 0.2.0 ; sa publication dans une marketplace externe est une étape distincte.
+Le plugin `mcp/claude_code_plugin` utilise une connexion HTTP native et `userConfig` : renseigner l’URL de l’instance et la clé de lecture dans le formulaire de configuration. Le champ secret est déclaré `sensitive`. Les versions du client doivent prendre en charge ce mécanisme ; voir la [référence officielle des plugins](https://code.claude.com/docs/en/plugins-reference). Le plugin 0.3.0 est publié dans le marketplace public [`ezeeFlop/claude-plugins`](https://github.com/ezeeFlop/claude-plugins).
+
+Depuis le dépôt d’un produit, `/oriflux:onboard` ajoute l’instrumentation web et API sur une branche, vérifie les clés d’ingestion sans enregistrer d’événement, puis contrôle les premiers événements. Le skill ne crée ni projet ni clé : ces opérations restent dans le dashboard.
 
 ## Claude Desktop
 
