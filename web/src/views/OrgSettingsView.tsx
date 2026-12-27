@@ -8,6 +8,7 @@ import {
   createProject,
   createSource,
   issueIngestKey,
+  issueAdminKey,
   issueReadKey,
   issueAnnotationKey,
   listKeys,
@@ -262,6 +263,14 @@ function ProjectsSection({
   );
 }
 
+type KeyKind = "read" | "annotate" | "admin";
+
+const ISSUE_LABEL: Record<KeyKind, string> = {
+  read: "settings.issueReadKey",
+  annotate: "settings.issueAnnotationKey",
+  admin: "settings.issueAdminKey",
+};
+
 function KeysSection({
   orgId,
   onIssued,
@@ -272,7 +281,7 @@ function KeysSection({
   const { t, i18n } = useTranslation();
   const { projects } = useDashboard();
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
-  const [scope, setScope] = useState<"read" | "annotate">("read");
+  const [scope, setScope] = useState<KeyKind>("read");
   const [expiry, setExpiry] = useState(90);
   const operations = ["query_metrics", "get_overview", "get_api_health", "get_geo_breakdown", "query_funnel", "query_retention", "get_alerts", "get_insights", "ask_oriflux"];
   const [allowed, setAllowed] = useState(operations.filter(operation => operation !== "ask_oriflux"));
@@ -287,7 +296,8 @@ function KeysSection({
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["keys"] });
 
   const issue = useMutation({
-    mutationFn: () => scope === "annotate" ? issueAnnotationKey(projectId, name, expiry) :
+    mutationFn: () => scope === "admin" ? issueAdminKey(orgId, name, expiry) :
+      scope === "annotate" ? issueAnnotationKey(projectId, name, expiry) :
       issueReadKey(orgId, name, { project_id: projectId || null, expires_in_days: expiry, allowed_operations: allowed }),
     onSuccess: (issued) => {
       setName("");
@@ -344,17 +354,18 @@ function KeysSection({
           className={`min-w-0 flex-1 ${FIELD}`}
         />
         <label className="text-sm">{t("settings.keyScope")}
-          <select value={scope} onChange={e => setScope(e.target.value as "read" | "annotate")} className={FIELD}>
+          <select value={scope} onChange={e => setScope(e.target.value as KeyKind)} className={FIELD}>
             <option value="read">{t("settings.scope.read")}</option>
             <option value="annotate">{t("settings.scope.annotate")}</option>
+            <option value="admin">{t("settings.scope.admin")}</option>
           </select>
         </label>
-        <label className="text-sm">{t("settings.keyProject")}
+        {scope !== "admin" && <label className="text-sm">{t("settings.keyProject")}
           <select value={projectId} onChange={e => setProjectId(e.target.value)} className={FIELD}>
             <option value="" disabled={scope === "annotate"}>{t("settings.allProjects")}</option>
             {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="text-sm">{t("settings.expiryDays")}
           <input type="number" min={1} max={365} required value={expiry} onChange={e => setExpiry(Number(e.target.value))} className={`w-20 ${FIELD}`} />
         </label>
@@ -365,9 +376,10 @@ function KeysSection({
             {operation}
           </label>)}
         </fieldset>}
+        {scope === "admin" && <p className="w-full text-sm text-ink-soft">{t("settings.adminKeyHint")}</p>}
         <p className="w-full text-sm text-ink-soft">{t("settings.agentPrivacy")}</p>
         <button type="submit" disabled={issue.isPending || name.trim() === "" || (scope === "annotate" && !projectId) || expiry < 1 || expiry > 365} className={PRIMARY_BUTTON}>
-          {t(scope === "read" ? "settings.issueReadKey" : "settings.issueAnnotationKey")}
+          {t(ISSUE_LABEL[scope])}
         </button>
       </form>
       {(keys.isError || issue.isError || revoke.isError) && <p role="alert">{t("common.error")}</p>}

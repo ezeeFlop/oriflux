@@ -82,6 +82,12 @@ class IngestKeyIn(BaseModel):
     name: str = Field(default="", max_length=255)
 
 
+class AdminKeyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=255)
+    expires_in_days: int = Field(default=90, ge=1, le=365)  # never permanent
+
+
 class KeyOut(BaseModel):
     """Listing shape: the prefix identifies a key, the secret never reappears."""
 
@@ -526,6 +532,34 @@ async def issue_annotation_key(
             actor_id=str(user.id),
             action="key.issue.annotate",
             target_id=str(key.id),
+        )
+    )
+    await session.commit()
+    return IssuedKeyOut(
+        id=str(key.id), key=plaintext, key_prefix=key.key_prefix, scope=key.scope, name=key.name
+    )
+
+
+@router.post("/orgs/{org_id}/admin-keys", status_code=201)
+async def issue_admin_key(
+    org_id: uuid.UUID,
+    payload: AdminKeyIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> IssuedKeyOut:
+    """The key an agent uses to read and to onboard products (see products.py)."""
+    await require_role(session, user, org_id, Role.admin)
+    key, plaintext = build_api_key(
+        org_id=org_id,
+        scope=KeyScope.admin,
+        name=payload.name,
+        expires_at=datetime.now(tz=UTC) + timedelta(days=payload.expires_in_days),
+    )
+    session.add(key)
+    await session.flush()
+    session.add(
+        AuditEvent(
+            org_id=org_id, actor_id=str(user.id), action="key.issue.admin", target_id=str(key.id)
         )
     )
     await session.commit()

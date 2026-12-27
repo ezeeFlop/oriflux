@@ -35,6 +35,7 @@ class Tenant:
     ingest_key: str
     read_key: str
     api_ingest_key: str
+    admin_key: str
 
 
 @pytest.fixture(scope="session")
@@ -106,6 +107,16 @@ async def _seed_tenant(factory: async_sessionmaker, slug: str) -> Tenant:
                 name="it API",
             )
         )
+        admin_key = generate_api_key(KeyScope.admin)
+        session.add(
+            ApiKey(
+                org_id=org.id,
+                scope=KeyScope.admin,
+                key_hash=admin_key.key_hash,
+                key_prefix=admin_key.key_prefix,
+                name="it admin",
+            )
+        )
         await session.commit()
         return Tenant(
             org_id=str(org.id),
@@ -114,6 +125,7 @@ async def _seed_tenant(factory: async_sessionmaker, slug: str) -> Tenant:
             ingest_key=ingest.plaintext,
             read_key=read.plaintext,
             api_ingest_key=api_key.plaintext,
+            admin_key=admin_key.plaintext,
         )
 
 

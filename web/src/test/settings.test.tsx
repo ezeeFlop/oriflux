@@ -12,11 +12,13 @@ import { server } from "./server";
 let projects: Project[];
 let sources: Source[];
 let keys: ApiKeyRow[];
+let adminKeyRequests: unknown[];
 
 beforeEach(() => {
   projects = [...PROJECTS];
   sources = [];
   keys = [];
+  adminKeyRequests = [];
   server.use(
     http.get("/api/v1/orgs/:orgId/projects", () => HttpResponse.json(projects)),
     http.post("/api/v1/orgs/:orgId/projects", async ({ request }) => {
@@ -67,6 +69,18 @@ beforeEach(() => {
       keys = [...keys, row];
       return HttpResponse.json(
         { id: row.id, key: "ofx_read_PLAINTEXT_ONCE", key_prefix: row.key_prefix, scope: "read", project_id: null, expires_at: null, last_used_at: null, allowed_operations: null, name: row.name },
+        { status: 201 },
+      );
+    }),
+    http.post("/api/v1/orgs/:orgId/admin-keys", async ({ request }) => {
+      adminKeyRequests.push(await request.json());
+      const row: ApiKeyRow = {
+        id: `k-${keys.length + 1}`, scope: "admin", name: "claude-code", key_prefix: "ofx_adm_xyz", source_id: null, revoked: false,
+        created_at: "2026-12-27T00:00:00Z", project_id: null, expires_at: "2027-03-27T00:00:00Z", last_used_at: null, allowed_operations: null,
+      };
+      keys = [...keys, row];
+      return HttpResponse.json(
+        { id: row.id, key: "ofx_adm_PLAINTEXT_ONCE", key_prefix: row.key_prefix, scope: "admin", name: row.name },
         { status: 201 },
       );
     }),
@@ -138,6 +152,25 @@ describe("org settings — the zero-terminal path", () => {
     await user.click(await screen.findByRole("button", { name: "Révoquer" }));
     expect(await screen.findByText("Révoquée")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Révoquer" })).not.toBeInTheDocument();
+  });
+
+  it("issues an administration key for the whole organization, with an expiry", async () => {
+    const user = userEvent.setup();
+    renderApp("/settings/org");
+    await user.type(await screen.findByLabelText("Nom de la clé"), "claude-code");
+    await user.selectOptions(screen.getByLabelText("Périmètre de la clé"), "admin");
+    // it spans every project, so neither a project nor read operations are offered
+    expect(screen.queryByLabelText("Projet autorisé")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Opérations autorisées" })).not.toBeInTheDocument();
+    expect(screen.getByText(/crée des projets, des sources et des clés d’ingestion/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Émettre une clé d’administration" }));
+
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.getByText("ofx_adm_PLAINTEXT_ONCE")).toBeInTheDocument();
+    expect(adminKeyRequests).toEqual([{ name: "claude-code", expires_in_days: 90 }]);
+    await user.click(modal.getByRole("button", { name: "Fermer" }));
+    const row = (await screen.findByText("ofx_adm_xyz…")).closest("li")!;
+    expect(within(row).getByText("Administration")).toBeInTheDocument();
   });
 });
 

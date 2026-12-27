@@ -1,6 +1,6 @@
 {
   "name": "oriflux",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Oriflux by Sponge Theory \u2014 add web and API analytics to a product from its own repository, then read them in Claude Code: traffic, sessions, geography, funnels, retention, alerts, insights and API health, through your Oriflux instance.",
   "author": {
     "name": "Sponge Theory",
@@ -31,8 +31,8 @@
     },
     "api_key": {
       "type": "string",
-      "title": "Oriflux read key (ofx_read_\u2026)",
-      "description": "A read-scoped Oriflux API key (ofx_read_\u2026), issued per organization in the Oriflux dashboard. Read keys can only query analytics \u2014 they cannot write. Shown once at creation.",
+      "title": "Oriflux key (ofx_adm_\u2026 or ofx_read_\u2026)",
+      "description": "Issued in the Oriflux dashboard, under Organization settings, API keys; shown once at creation. An administration key (ofx_adm_\u2026) reads analytics and lets /oriflux:onboard create projects, sources and ingest keys. A read key (ofx_read_\u2026) only reads.",
       "sensitive": true,
       "required": true
     }

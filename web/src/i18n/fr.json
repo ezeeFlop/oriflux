@@ -57,7 +57,8 @@
     "scope": {
       "ingest": "Ingestion",
       "read": "Lecture",
-      "annotate": "Annotations de déploiement"
+      "annotate": "Annotations de déploiement",
+      "admin": "Administration"
     },
     "type": {
       "web": "Web",
@@ -66,11 +67,11 @@
     },
     "mcp": {
       "title": "Connexion à Claude",
-      "intro": "Branchez Oriflux sur Claude Code, Claude Desktop et vos agents, en lecture seule. Émettez d'abord une clé de lecture ci-dessus.",
+      "intro": "Branchez Oriflux sur Claude Code, Claude Desktop et vos agents. Émettez d'abord une clé ci-dessus : de lecture pour consulter vos analytics, d’administration pour embarquer aussi vos produits depuis Claude Code.",
       "endpointLabel": "Point d'accès MCP",
       "copyEndpoint": "Copier le point d'accès",
       "pluginLabel": "Claude Code — installation en un clic",
-      "pluginHint": "Collez ces deux commandes dans Claude Code, puis renseignez votre clé de lecture à l'installation.",
+      "pluginHint": "Collez ces deux commandes dans Claude Code, puis renseignez votre clé à l'installation.",
       "copyCommands": "Copier les commandes",
       "manualLabel": "Autres clients & Claude Desktop",
       "manualHint": "Pour tout client MCP : ce bloc mcpServers, en remplaçant la clé par la vôtre. Claude Desktop : installez le bundle .mcpb, ou ajoutez un connecteur personnalisé pointant sur ce point d'accès.",
@@ -131,6 +132,8 @@
     "expires": "Expire le",
     "lastUsed": "Dernière utilisation",
     "issueAnnotationKey": "Créer une clé d’annotation",
+    "issueAdminKey": "Émettre une clé d’administration",
+    "adminKeyHint": "Pour embarquer vos produits depuis Claude Code : cette clé lit tous les projets, et crée des projets, des sources et des clés d’ingestion. Elle ne supprime rien et ne gère ni les membres, ni la facturation, ni les autres clés. Révoquez-la dès qu’elle ne sert plus.",
     "agentPrivacy": "Les résultats sont transmis au client et au modèle de l’agent connecté. Limitez le projet, les opérations et la durée. Ask consomme le budget IA de l’organisation."
   },
   "footer": {

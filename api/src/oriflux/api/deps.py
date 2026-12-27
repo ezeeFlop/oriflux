@@ -75,7 +75,7 @@ async def require_read_key_org(
     key = result.scalar_one_or_none()
     if key is None or not key_is_active(key):
         raise HTTPException(status_code=401, detail="invalid or revoked API key")
-    if key.scope != KeyScope.read:
+    if key.scope not in {KeyScope.read, KeyScope.admin}:
         raise HTTPException(status_code=403, detail="key lacks read scope")
     operation = getattr(request.scope.get("route"), "operation_id", None)
     if key.allowed_operations is not None and operation not in (
@@ -114,6 +114,25 @@ async def require_read_key_org(
         key.last_used_at = now
         await session.commit()
     return str(key.org_id)
+
+
+async def require_admin_key(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    session: AsyncSession = Depends(get_session),
+) -> ApiKey:
+    """Authenticate an administration key. Deliberately separate from
+    `get_current_user`: the admin routes (members, billing, key issuance and
+    revocation) stay session-only, and a route opts in to this key explicitly."""
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="missing API key")
+    key = await session.scalar(
+        select(ApiKey).where(ApiKey.key_hash == hash_api_key(credentials.credentials))
+    )
+    if key is None or not key_is_active(key):
+        raise HTTPException(status_code=401, detail="invalid or revoked API key")
+    if key.scope != KeyScope.admin:
+        raise HTTPException(status_code=403, detail="key lacks admin scope")
+    return key
 
 
 async def require_read_org(

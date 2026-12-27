@@ -206,7 +206,8 @@ Oriflux expose un **serveur MCP** (HTTP streamable, auth par clé API scoppée e
 - `get_geo_breakdown(project, level, period)` — répartition pays/région/ville ;
 - `get_api_health(project, period)` — endpoints, erreurs, latences, consommateurs ;
 - `get_insights(project)`, `get_alerts(status)` — fil d'insights IA et alertes ;
-- `annotate(project, text, timestamp)` — poser une annotation (release, campagne) depuis un agent.
+- `annotate(project, text, timestamp)` — poser une annotation (release, campagne) depuis un agent ;
+- `prepare_product(slug, name, surfaces)` — embarquer un produit depuis un agent, réservé à la **clé d'administration** `ofx_adm_…` *[Décision 2026-12-27]*. C'est l'exception explicite à la lecture seule : la clé lit et crée projets, sources et clés d'ingestion ; elle ne supprime rien, ne gère ni membres, ni facturation, ni autres clés, et expire toujours. Les clés d'ingestion ne transitent jamais par un résultat MCP : l'outil renvoie un code à usage unique, échangé hors de la conversation.
 
 Cas d'usage : Claude/Cowork interroge Oriflux en session (« montre-moi la santé d'AudiGEO »), les agents de Rayonne consomment les données d'acquisition, Spongram enrichit sa mémoire avec les faits d'usage.
 

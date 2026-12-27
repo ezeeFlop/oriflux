@@ -22,6 +22,6 @@ url = "https://api.oriflux.sponge-theory.dev/mcp"
 bearer_token_env_var = "ORIFLUX_READ_KEY"
 ```
 
-Claude Code: `/plugin install oriflux --marketplace ezeeFlop/claude-plugins`, with the key stored in a sensitive field. From a product repository, `/oriflux:onboard` adds the web and API instrumentation on a branch. Claude Desktop: local extension `mcp/mcpb/oriflux-0.2.0.mcpb`, Node ≥ 22.13. VS Code: use `inputs` with `password: true`.
+Claude Code: `/plugin install oriflux --marketplace ezeeFlop/claude-plugins`, with the key stored in a sensitive field. From a product repository, `/oriflux:onboard` adds the web and API instrumentation on a branch; with an administration key (`ofx_adm_…`), it also creates the project, its sources and their ingest keys, written to your `.env` file without going through the conversation. Claude Desktop: local extension `mcp/mcpb/oriflux-0.2.0.mcpb`, Node ≥ 22.13. VS Code: use `inputs` with `password: true`.
 
 [Complete guide and client-specific configuration](https://github.com/ezeeFlop/oriflux/blob/main/docs/mcp.md).
