@@ -1,13 +1,15 @@
 {
   "name": "oriflux",
-  "version": "0.2.0",
-  "description": "Oriflux by Sponge Theory \u2014 read-only web + product + API analytics in Claude Code (traffic, sessions, geography, API health), queried through Oriflux's typed metric registry, via your Oriflux instance.",
+  "version": "0.3.0",
+  "description": "Oriflux by Sponge Theory \u2014 add web and API analytics to a product from its own repository, then read them in Claude Code: traffic, sessions, geography, funnels, retention, alerts, insights and API health, through your Oriflux instance.",
   "author": {
     "name": "Sponge Theory",
     "email": "support@sponge-theory.io",
     "url": "https://sponge-theory.io"
   },
   "homepage": "https://oriflux.sponge-theory.dev",
+  "repository": "https://github.com/ezeeFlop/oriflux",
+  "privacyPolicyUrl": "https://oriflux.sponge-theory.dev/en/docs/privacy/",
   "license": "AGPL-3.0",
   "keywords": [
     "analytics",
